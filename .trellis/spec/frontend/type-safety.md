@@ -16,7 +16,8 @@
 
 - 领域模型：`src/types/prompt.ts`、`src/types/version.ts`
 - 静态模型注册表：`src/types/models.ts`
-- Dexie 表类型：`src/db/schema.ts`、`src/db/index.ts`
+- API 响应边界：`src/api/client.ts`
+- 数据访问门面：`src/db/index.ts`
 - 组件 props：`src/components/prompts/PromptCard.tsx`
 
 ---
@@ -44,7 +45,7 @@ interface TagSelectorProps {
 }
 ```
 
-数据库 schema 类型放在 `src/db/schema.ts`，Dexie table 声明放在 `src/db/index.ts`。
+后端响应结构在 `src/api/client.ts` 解包，领域数据访问函数放在 `src/db/index.ts`。
 
 ---
 
@@ -74,8 +75,8 @@ export async function updatePrompt(
 
 ## Nullability 和可选值
 
-可选输入和查询缺失结果使用 `undefined`。Dexie getter 返回
-`Promise<T | undefined>`，组件必须处理 missing data：return、跳转或展示
+可选输入和查询缺失结果使用 `undefined`。`src/db/` 中的 detail getter 将后端 404
+转换为 `Promise<T | undefined>`，组件必须处理 missing data：return、跳转或展示
 loading/empty 状态。
 
 局部 UI 状态如果初始为空、之后保存对象，使用 `null` 表达明确空值，例如

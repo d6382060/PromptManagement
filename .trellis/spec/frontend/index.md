@@ -31,7 +31,7 @@
 - 目录或功能放置：[目录结构](./directory-structure.md)
 - React UI 组件：[组件规范](./component-guidelines.md)
 - 自定义 hooks 或数据加载：[Hook 规范](./hook-guidelines.md)
-- Zustand、IndexedDB 或派生状态：[状态管理](./state-management.md)
+- Zustand、后端 API 数据或派生状态：[状态管理](./state-management.md)
 - 类型、db 契约或路由参数：[类型安全](./type-safety.md)
 - 验证、lint 和 review：[质量规范](./quality-guidelines.md)
 

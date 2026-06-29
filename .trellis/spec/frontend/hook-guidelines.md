@@ -6,8 +6,8 @@
 
 ## 概览
 
-自定义 hooks 位于 `src/hooks/`，是 React 组件、Zustand store 和 Dexie CRUD 函数
-之间的主要编排层。Hooks 向组件暴露领域级操作，并隐藏持久化细节。
+自定义 hooks 位于 `src/hooks/`，是 React 组件、Zustand store 和 `src/db/` 数据访问
+函数之间的主要编排层。Hooks 向组件暴露领域级操作，并隐藏后端 API 细节。
 
 现有 hooks：
 
@@ -57,7 +57,7 @@ export function usePrompts() {
 
 ## 数据加载
 
-项目没有使用 React Query 或 SWR。数据通过 `src/db/` 函数从 IndexedDB 加载，再手动
+项目没有使用 React Query 或 SWR。数据通过 `src/db/` 函数从后端 API 加载，再手动
 同步到 Zustand store。
 
 规则：
@@ -99,4 +99,4 @@ loading/error 状态，否则保持这个边界。
 - 不要遗漏 `useCallback` 或 `useEffect` 依赖；`oxlint` 会检查 React hooks 规则。
 - 不要把 route params 存进全局状态；在组件中从 React Router 读取，或作为参数传入
   hook。
-- 不要在当前离线 IndexedDB 模型下引入 server-state 库。
+- 不要绕过 `src/db/` 直接在 hooks 或组件中散落 `fetch` 调用。

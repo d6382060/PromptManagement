@@ -6,9 +6,9 @@
 
 ## 概览
 
-应用是离线优先。持久化领域数据存储在 IndexedDB 中，并通过 Dexie 访问。Zustand
-store 保存 UI 状态、已加载列表、选择状态和轻量客户端筛选。组件用 React local state
-保存表单字段和临时 UI 状态。
+应用以 Spring Boot 后端 API 和 MySQL 为持久化事实源。Zustand store 保存 UI 状态、
+已加载列表、选择状态和轻量客户端筛选。组件用 React local state 保存表单字段和临时
+UI 状态。
 
 主链路：
 
@@ -16,8 +16,10 @@ store 保存 UI 状态、已加载列表、选择状态和轻量客户端筛选�
 组件局部状态
   -> 自定义 hook
   -> Zustand store 保存已加载/派生 UI 状态
-  -> Dexie CRUD 函数
-  -> IndexedDB
+  -> src/db 领域数据函数
+  -> src/api/client.ts
+  -> Spring Boot API
+  -> MySQL
 ```
 
 真实示例：
@@ -39,16 +41,16 @@ store 保存 UI 状态、已加载列表、选择状态和轻量客户端筛选�
 
 使用 Zustand 保存：
 
-- 从 IndexedDB 加载出的共享列表。
+- 从后端 API 加载出的共享列表。
 - 当前筛选和搜索关键词。
 - 多个组件可能需要的 selected IDs。
 - `confirmDialog` 这类全局 UI overlay。
 - Sidebar 折叠状态。
 
-使用 Dexie/IndexedDB 保存：
+使用后端 API / MySQL 保存：
 
 - Prompts、tags、prompt-tag 关联、versions、model variants。
-- 需要事务保证一致性的跨表 mutation。
+- 需要事务保证一致性的跨表 mutation 由后端服务层处理。
 - 基于索引字段的排序或筛选读取。
 
 使用 React Router URL state 保存：
@@ -72,14 +74,13 @@ store 保存 UI 状态、已加载列表、选择状态和轻量客户端筛选�
 
 ## 持久化和事务
 
-所有持久化写入应经过 `src/db/index.ts`。跨表一致性必须用 Dexie transaction：
+所有持久化写入应经过 `src/db/index.ts`。跨表一致性由后端事务保证：
 
-- 删除 prompt 时同步删除 versions、variants 和 prompt-tag rows。
-- 删除 tag 时同步删除 prompt-tag associations。
-- 设置 prompt tags 时先删除旧关联，再 bulk-add 新关联。
+- 删除 prompt 时后端同步删除 versions、variants 和 prompt-tag rows。
+- 删除 tag 时后端同步删除 prompt-tag associations。
+- 设置 prompt tags 时通过 prompt update API 替换标签集合。
 
-新 ID 使用 `crypto.randomUUID()`，时间戳使用 `Date.now()`。
-归档状态沿用当前 IndexedDB schema 的数字标记，使用 `isArchived: 0` 或
+新 ID 和持久化时间戳由后端生成。归档状态沿用数字标记，使用 `isArchived: 0` 或
 `isArchived: 1`。
 
 ---
@@ -98,5 +99,5 @@ store 保存 UI 状态、已加载列表、选择状态和轻量客户端筛选�
 
 - 不要原地修改 Zustand 数组或对象；使用 `map`、`filter` 和 spread 更新。
 - mutation 触及多张表时，不要绕过 db transaction。
-- 不要把持久化数据重复写入 localStorage 或 Chrome storage；IndexedDB 是当前事实源。
+- 不要把持久化数据重复写入 localStorage、Chrome storage 或 IndexedDB；后端 API 是当前事实源。
 - URL 已携带实体身份时，不要再用全局 selected state 复制 route params。

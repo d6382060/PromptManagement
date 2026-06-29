@@ -28,7 +28,8 @@ src/
 │   ├── versions/      # 版本表单、时间线、详情和 Diff
 │   ├── variants/      # 模型变体列表、详情、表单和对比视图
 │   └── tags/          # 标签 Badge、选择器和管理器
-├── db/                # Dexie schema 和 CRUD 函数
+├── api/               # HTTP API client 和统一响应处理
+├── db/                # 数据访问门面，对上保持领域函数，对下调用后端 API
 ├── hooks/             # 组合 db + store 的自定义 React Hooks
 ├── store/             # Zustand 状态管理
 ├── types/             # 共享 TypeScript 领域模型和输入类型
@@ -43,7 +44,8 @@ src/
 - 路由和侧边栏外壳：`src/sidepanel/App.tsx`
 - Popup 运行入口：`src/popup/App.tsx`
 - Chrome 后台脚本：`src/background/index.ts`
-- Dexie 数据边界：`src/db/index.ts`
+- HTTP API client：`src/api/client.ts`
+- 数据访问边界：`src/db/index.ts`
 - 共享领域类型：`src/types/*.ts`
 
 ---
@@ -54,8 +56,9 @@ src/
 放进 `common/`，例如 `MarkdownEditor`、`MarkdownRenderer`、`ConfirmDialog`、
 `LoadingSpinner`、`EmptyState`、`SearchInput`。
 
-持久化逻辑放在 `src/db/`。UI 组件和 hooks 调用导出的 db 函数；除非处在特定
-运行入口且没有现成抽象，否则不要在组件里直接操作 Dexie 表。
+持久化逻辑通过后端 API 完成。`src/api/client.ts` 只处理 base URL、`fetch`、
+统一响应解包和错误对象；`src/db/index.ts` 暴露领域级数据函数。UI 组件、hooks、
+popup 和 background 都应调用 `src/db/` 导出的函数，不要直接 `fetch` 后端接口。
 
 全局状态放在 `src/store/`，并从 `src/store/index.ts` 导出。共享领域模型放在
 `src/types/`，并从 `src/types/index.ts` 导出。
@@ -73,7 +76,7 @@ src/
 - Zustand store 使用 `<domain>Store.ts`，例如 `promptStore.ts`。
 - 类型模块使用小写领域名，例如 `prompt.ts`。
 - 工具模块使用小写用途名，例如 `date.ts`。
-- 领域 ID 使用 `crypto.randomUUID()` 生成的字符串。
+- 持久化领域 ID 由后端生成，前端不要为 prompt/version/variant/tag 生成 ID。
 - 时间戳使用数字类型的 epoch milliseconds，也就是 `Date.now()`。
 
 ---
