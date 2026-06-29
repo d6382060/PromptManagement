@@ -38,3 +38,36 @@
 ### Next Steps
 
 - None - task complete
+
+
+## Session 2: Scaffold Prompt Management API
+
+**Date**: 2026-06-29
+**Task**: Scaffold Prompt Management API
+**Branch**: `master`
+
+### Summary
+
+Created the Spring Boot MySQL MyBatis Plus backend for prompt management, replaced the generic document schema with frontend-aligned prompt/version/variant/tag tables, added API controllers/services/tests, and documented backend contracts.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `08d6be6` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
