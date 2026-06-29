@@ -71,3 +71,38 @@ Created the Spring Boot MySQL MyBatis Plus backend for prompt management, replac
 ### Next Steps
 
 - None - task complete
+
+
+## Session 3: Migrate frontend storage to backend API
+
+**Date**: 2026-06-29
+**Task**: Migrate frontend storage to backend API
+**Branch**: `master`
+
+### Summary
+
+Replaced frontend Dexie storage with backend API persistence, updated README and frontend specs, and verified frontend typecheck/lint/build plus backend tests.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2a24cb2` | (see git log) |
+| `181a9e2` | (see git log) |
+| `d2593b0` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
