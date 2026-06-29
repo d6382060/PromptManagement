@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "提示词管理器",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "管理你的 AI 提示词集合，支持版本迭代、标签分类和模型优化变体",
+    "description": "Extension description"
+  }
+}
