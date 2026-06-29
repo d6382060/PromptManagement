@@ -33,18 +33,11 @@ export function usePrompts() {
         title: input.title,
         description: input.description,
         isArchived: 0,
+        tagIds: input.tagIds,
+        firstVersionContent: input.firstVersionContent,
+        firstVersionChangeLog: input.firstVersionChangeLog || '初始版本',
       });
 
-      await promptDb.setPromptTags(promptId, input.tagIds);
-
-      await promptDb.createVersion({
-        promptId,
-        versionNumber: 1,
-        contentMd: input.firstVersionContent,
-        changeLog: input.firstVersionChangeLog || '初始版本',
-      });
-
-      // Reload prompts to get the updated list
       await loadPrompts();
       return promptId;
     },
@@ -53,16 +46,11 @@ export function usePrompts() {
 
   const editPrompt = useCallback(
     async (id: string, input: UpdatePromptInput) => {
-      if (input.title !== undefined || input.description !== undefined) {
-        await promptDb.updatePrompt(id, {
-          title: input.title,
-          description: input.description,
-        });
-      }
-      if (input.tagIds !== undefined) {
-        await promptDb.setPromptTags(id, input.tagIds);
-      }
-      // Reload
+      await promptDb.updatePrompt(id, {
+        title: input.title,
+        description: input.description,
+        tagIds: input.tagIds,
+      });
       await loadPrompts();
     },
     [loadPrompts]

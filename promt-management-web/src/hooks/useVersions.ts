@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { useVersionStore } from '../store';
 import * as versionDb from '../db';
 import type { CreateVersionInput } from '../types';
@@ -6,7 +6,10 @@ import type { CreateVersionInput } from '../types';
 export function useVersions(promptId: string | undefined) {
   const { versionsByPromptId, setVersions, addVersion, removeVersion } = useVersionStore();
 
-  const versions = promptId ? versionsByPromptId[promptId] || [] : [];
+  const versions = useMemo(
+    () => (promptId ? versionsByPromptId[promptId] || [] : []),
+    [promptId, versionsByPromptId]
+  );
 
   const loadVersions = useCallback(async () => {
     if (!promptId) return;
@@ -22,11 +25,7 @@ export function useVersions(promptId: string | undefined) {
 
   const createNewVersion = useCallback(
     async (input: CreateVersionInput) => {
-      const nextNumber = await versionDb.getNextVersionNumber(input.promptId);
-      const id = await versionDb.createVersion({
-        ...input,
-        versionNumber: nextNumber,
-      });
+      const id = await versionDb.createVersion(input);
       const version = await versionDb.getVersionById(id);
       if (version) {
         addVersion(version);

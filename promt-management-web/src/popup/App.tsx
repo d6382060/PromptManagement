@@ -2,9 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ExternalLink, Plus, Sparkles } from 'lucide-react';
 import * as promptDb from '../db';
 import * as tagDb from '../db';
-import * as versionDb from '../db';
 import { TagBadge } from '../components/tags/TagBadge';
-import { formatRelativeDate } from '../utils';
+import { formatRelativeDate, getErrorMessage } from '../utils';
 import zh from '../i18n/zh';
 import type { Prompt, Tag } from '../types';
 import toast, { Toaster } from 'react-hot-toast';
@@ -41,16 +40,13 @@ const PopupApp: React.FC = () => {
 
     setSaving(true);
     try {
-      const promptId = await promptDb.createPrompt({
+      await promptDb.createPrompt({
         title: captureTitle.trim(),
         description: '',
         isArchived: 0,
-      });
-      await versionDb.createVersion({
-        promptId,
-        versionNumber: 1,
-        contentMd: captureContent,
-        changeLog: '通过快速捕获创建',
+        tagIds: [],
+        firstVersionContent: captureContent,
+        firstVersionChangeLog: '通过快速捕获创建',
       });
       setCaptureTitle('');
       setCaptureContent('');
@@ -66,8 +62,8 @@ const PopupApp: React.FC = () => {
         await chrome.sidePanel.open({ windowId });
       }
       window.close();
-    } catch {
-      toast.error('保存失败');
+    } catch (error) {
+      toast.error(getErrorMessage(error, '保存失败'));
     } finally {
       setSaving(false);
     }

@@ -45,13 +45,7 @@ export function useTags() {
   );
 
   const getTagsWithCount = useCallback(async (): Promise<TagWithCount[]> => {
-    const allTags = await tagDb.getAllTags();
-    const result: TagWithCount[] = [];
-    for (const tag of allTags) {
-      const count = await tagDb.getTagUsageCount(tag.id);
-      result.push({ ...tag, promptCount: count });
-    }
-    return result;
+    return tagDb.getAllTagsWithCount();
   }, []);
 
   return {

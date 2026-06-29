@@ -8,6 +8,7 @@ export default defineConfig({
     react(),
     webExtension({
       manifest: path.resolve(__dirname, 'src/manifest.json'),
+      skipManifestValidation: true,
     }),
   ],
   resolve: {

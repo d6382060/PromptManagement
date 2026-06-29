@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useTags } from '../../hooks';
 import { useUIStore } from '../../store';
@@ -18,14 +18,14 @@ export const TagManager: React.FC = () => {
   const [newColor, setNewColor] = useState(DEFAULT_TAG_COLORS[0]);
   const [showNewForm, setShowNewForm] = useState(false);
 
-  const loadTagsWithCount = async () => {
+  const loadTagsWithCount = useCallback(async () => {
     const data = await getTagsWithCount();
     setTagsWithCount(data);
-  };
+  }, [getTagsWithCount]);
 
   useEffect(() => {
     loadTagsWithCount();
-  }, []);
+  }, [loadTagsWithCount]);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;

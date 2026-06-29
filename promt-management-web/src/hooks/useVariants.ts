@@ -4,8 +4,7 @@ import * as variantDb from '../db';
 import type { CreateVariantInput, UpdateVariantInput } from '../types';
 
 export function useVariants(promptId: string | undefined) {
-  const { variantsByPromptId, setVariants, addVariant, updateVariant, removeVariant } =
-    useVariantStore();
+  const { variantsByPromptId, setVariants, addVariant, removeVariant } = useVariantStore();
 
   const variants = promptId ? variantsByPromptId[promptId] || [] : [];
 
@@ -36,15 +35,11 @@ export function useVariants(promptId: string | undefined) {
   const editVariant = useCallback(
     async (id: string, input: UpdateVariantInput) => {
       await variantDb.updateVariant(id, input);
-      if (input.contentMd !== undefined) {
-        updateVariant(id, { contentMd: input.contentMd, updatedAt: Date.now() });
-      }
-      // Reload to get updated data
       if (promptId) {
         await loadVariants();
       }
     },
-    [promptId, loadVariants, updateVariant]
+    [promptId, loadVariants]
   );
 
   const deleteVariantById = useCallback(

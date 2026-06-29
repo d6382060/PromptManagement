@@ -1,5 +1,10 @@
 import type { Prompt, PromptVersion, ModelVariant, Tag } from '../types';
-import { db } from '../db';
+import {
+  getPromptById,
+  getTagsForPrompt,
+  getVersionsForPrompt,
+  getVariantsForPrompt,
+} from '../db';
 
 export interface ExportData {
   version: string;
@@ -11,15 +16,14 @@ export interface ExportData {
 }
 
 export async function buildExportData(promptId: string): Promise<ExportData> {
-  const prompt = await db.prompts.get(promptId);
+  const prompt = await getPromptById(promptId);
   if (!prompt) throw new Error('提示词不存在');
 
-  const ptRows = await db.promptTags.where('promptId').equals(promptId).toArray();
-  const tagIds = ptRows.map((pt) => pt.tagId);
-  const tags = tagIds.length > 0 ? await db.tags.where('id').anyOf(tagIds).toArray() : [];
-
-  const versions = await db.promptVersions.where('promptId').equals(promptId).toArray();
-  const variants = await db.modelVariants.where('promptId').equals(promptId).toArray();
+  const [tags, versions, variants] = await Promise.all([
+    getTagsForPrompt(promptId),
+    getVersionsForPrompt(promptId),
+    getVariantsForPrompt(promptId),
+  ]);
 
   return {
     version: '1.0',

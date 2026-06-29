@@ -6,6 +6,7 @@ import { TagSelector } from '../tags/TagSelector';
 import { usePrompts, useTags } from '../../hooks';
 import * as promptDb from '../../db';
 import * as tagDb from '../../db';
+import { getErrorMessage } from '../../utils';
 import zh from '../../i18n/zh';
 import toast from 'react-hot-toast';
 
@@ -47,6 +48,7 @@ export const PromptForm: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (!isEdit && !content.trim()) return;
 
     setSaving(true);
     try {
@@ -69,8 +71,8 @@ export const PromptForm: React.FC = () => {
         toast.success(zh.prompt.createSuccess);
         navigate(`/prompts/${newId}`);
       }
-    } catch (err) {
-      toast.error('操作失败，请重试');
+    } catch (error) {
+      toast.error(getErrorMessage(error, '操作失败'));
     } finally {
       setSaving(false);
     }
@@ -168,7 +170,7 @@ export const PromptForm: React.FC = () => {
         <div className="flex items-center gap-3 pt-2">
           <button
             type="submit"
-            disabled={saving || !title.trim()}
+            disabled={saving || !title.trim() || (!isEdit && !content.trim())}
             className="px-6 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {saving ? zh.common.loading : zh.actions.save}

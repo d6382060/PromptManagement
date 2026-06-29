@@ -1,4 +1,4 @@
-import { db } from '../db';
+import { createPrompt } from '../db';
 
 // Create context menu when extension is installed
 chrome.runtime.onInstalled.addListener(() => {
@@ -16,26 +16,13 @@ chrome.contextMenus.onClicked.addListener(async (info, _tab) => {
     if (!selectedText) return;
 
     try {
-      // Create a new prompt with the selected text
-      const promptId = crypto.randomUUID();
-      const now = Date.now();
-
-      await db.prompts.add({
-        id: promptId,
+      await createPrompt({
         title: selectedText.slice(0, 50) + (selectedText.length > 50 ? '...' : ''),
         description: '',
-        createdAt: now,
-        updatedAt: now,
         isArchived: 0,
-      });
-
-      await db.promptVersions.add({
-        id: crypto.randomUUID(),
-        promptId,
-        versionNumber: 1,
-        contentMd: selectedText,
-        changeLog: '通过右键菜单保存',
-        createdAt: now,
+        tagIds: [],
+        firstVersionContent: selectedText,
+        firstVersionChangeLog: '通过右键菜单保存',
       });
 
       // Show a notification

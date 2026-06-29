@@ -4,7 +4,7 @@ export interface Prompt {
   description: string;
   createdAt: number;
   updatedAt: number;
-  isArchived: number; // 0 = active, 1 = archived (IndexedDB boolean)
+  isArchived: number; // 0 = active, 1 = archived
 }
 
 export interface CreatePromptInput {

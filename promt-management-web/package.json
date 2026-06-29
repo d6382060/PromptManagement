@@ -12,8 +12,6 @@
   },
   "dependencies": {
     "@uiw/react-md-editor": "^4.1.1",
-    "dexie": "^4.4.4",
-    "dexie-react-hooks": "^4.4.0",
     "lucide-react": "^1.21.0",
     "react": "^19.2.7",
     "react-diff-viewer-continued": "^4.2.2",

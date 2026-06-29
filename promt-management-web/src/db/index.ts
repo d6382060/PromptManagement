@@ -1,241 +1,247 @@
-import Dexie from 'dexie';
-import type { Prompt, PromptVersion, ModelVariant, Tag, PromptTag } from '../types';
-import { DB_NAME } from './schema';
+import { apiRequest, isNotFoundError } from '../api/client';
+import type { Prompt, PromptVersion, ModelVariant, Tag, TagWithCount } from '../types';
 
-class PromptDatabase extends Dexie {
-  prompts!: Dexie.Table<Prompt, string>;
-  tags!: Dexie.Table<Tag, string>;
-  promptTags!: Dexie.Table<PromptTag, string>;
-  promptVersions!: Dexie.Table<PromptVersion, string>;
-  modelVariants!: Dexie.Table<ModelVariant, string>;
-
-  constructor() {
-    super(DB_NAME);
-
-    this.version(1).stores({
-      prompts: 'id, createdAt, updatedAt, isArchived',
-      tags: 'id, &name, createdAt',
-      promptTags: 'id, promptId, tagId, [promptId+tagId]',
-      promptVersions: 'id, promptId, versionNumber, [promptId+versionNumber], createdAt',
-      modelVariants: 'id, promptId, basedOnVersionId, modelName, createdAt',
-    });
-  }
+interface CreatedIdResponse {
+  id: string;
 }
 
-export const db = new PromptDatabase();
+interface CreatePromptPayload {
+  title: string;
+  description: string;
+  isArchived?: number;
+  tagIds?: string[];
+  firstVersionContent: string;
+  firstVersionChangeLog?: string;
+}
+
+interface UpdatePromptPayload {
+  title?: string;
+  description?: string;
+  tagIds?: string[];
+  isArchived?: number;
+}
+
+type CreateVersionPayload = Pick<PromptVersion, 'promptId' | 'contentMd' | 'changeLog'> &
+  Partial<Pick<PromptVersion, 'versionNumber'>>;
+
+type CreateVariantPayload = Omit<ModelVariant, 'id' | 'createdAt' | 'updatedAt'>;
+
+type UpdateVariantPayload = Partial<Pick<ModelVariant, 'contentMd'>>;
 
 // --- Prompt CRUD ---
 
 export async function getAllPrompts(includeArchived = false): Promise<Prompt[]> {
-  const collection = includeArchived
-    ? db.prompts.orderBy('updatedAt')
-    : db.prompts.where('isArchived').equals(0);
-  return collection.reverse().toArray();
+  return apiRequest<Prompt[]>(`/prompts?includeArchived=${String(includeArchived)}`);
 }
 
 export async function getPromptById(id: string): Promise<Prompt | undefined> {
-  return db.prompts.get(id);
+  try {
+    return await apiRequest<Prompt>(`/prompts/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    throw error;
+  }
 }
 
-export async function createPrompt(
-  prompt: Omit<Prompt, 'id' | 'createdAt' | 'updatedAt'>
-): Promise<string> {
-  const id = crypto.randomUUID();
-  const now = Date.now();
-  await db.prompts.add({
-    ...prompt,
-    id,
-    createdAt: now,
-    updatedAt: now,
+export async function createPrompt(prompt: CreatePromptPayload): Promise<string> {
+  const response = await apiRequest<CreatedIdResponse>('/prompts', {
+    method: 'POST',
+    body: {
+      title: prompt.title,
+      description: prompt.description,
+      tagIds: prompt.tagIds || [],
+      firstVersionContent: prompt.firstVersionContent,
+      firstVersionChangeLog: prompt.firstVersionChangeLog,
+    },
   });
-  return id;
+  return response.id;
 }
 
 export async function updatePrompt(
   id: string,
-  updates: Partial<Pick<Prompt, 'title' | 'description' | 'isArchived'>>
+  updates: UpdatePromptPayload
 ): Promise<void> {
-  await db.prompts.update(id, {
-    ...updates,
-    updatedAt: Date.now(),
+  await apiRequest<void>(`/prompts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: updates,
   });
 }
 
 export async function deletePrompt(id: string): Promise<void> {
-  await db.transaction('rw', db.prompts, db.promptVersions, db.modelVariants, db.promptTags, async () => {
-    await db.promptVersions.where('promptId').equals(id).delete();
-    await db.modelVariants.where('promptId').equals(id).delete();
-    await db.promptTags.where('promptId').equals(id).delete();
-    await db.prompts.delete(id);
+  await apiRequest<void>(`/prompts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }
 
 export async function searchPrompts(query: string): Promise<Prompt[]> {
-  const lower = query.toLowerCase();
-  return db.prompts
-    .filter(
-      (p) =>
-        !p.isArchived &&
-        (p.title.toLowerCase().includes(lower) ||
-          p.description.toLowerCase().includes(lower))
-    )
-    .toArray();
+  const params = new URLSearchParams({
+    includeArchived: 'false',
+    keyword: query,
+  });
+  return apiRequest<Prompt[]>(`/prompts?${params.toString()}`);
 }
 
 // --- Tag CRUD ---
 
 export async function getAllTags(): Promise<Tag[]> {
-  return db.tags.orderBy('createdAt').toArray();
+  return apiRequest<Tag[]>('/tags');
+}
+
+export async function getAllTagsWithCount(): Promise<TagWithCount[]> {
+  return apiRequest<TagWithCount[]>('/tags/with-count');
 }
 
 export async function createTag(tag: Omit<Tag, 'id' | 'createdAt'>): Promise<string> {
-  const id = crypto.randomUUID();
-  await db.tags.add({
-    ...tag,
-    id,
-    createdAt: Date.now(),
+  const response = await apiRequest<CreatedIdResponse>('/tags', {
+    method: 'POST',
+    body: tag,
   });
-  return id;
+  return response.id;
 }
 
-export async function updateTag(id: string, updates: Partial<Pick<Tag, 'name' | 'color'>>): Promise<void> {
-  await db.tags.update(id, updates);
+export async function updateTag(
+  id: string,
+  updates: Partial<Pick<Tag, 'name' | 'color'>>
+): Promise<void> {
+  await apiRequest<void>(`/tags/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: updates,
+  });
 }
 
 export async function deleteTag(id: string): Promise<void> {
-  await db.transaction('rw', db.tags, db.promptTags, async () => {
-    await db.promptTags.where('tagId').equals(id).delete();
-    await db.tags.delete(id);
+  await apiRequest<void>(`/tags/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }
 
-// --- PromptTag CRUD ---
+// --- PromptTag helpers ---
 
 export async function getTagsForPrompt(promptId: string): Promise<Tag[]> {
-  const ptRows = await db.promptTags.where('promptId').equals(promptId).toArray();
-  if (ptRows.length === 0) return [];
-  const tagIds = ptRows.map((pt) => pt.tagId);
-  return db.tags.where('id').anyOf(tagIds).toArray();
+  return apiRequest<Tag[]>(`/prompts/${encodeURIComponent(promptId)}/tags`);
 }
 
 export async function getPromptsForTag(tagId: string): Promise<Prompt[]> {
-  const ptRows = await db.promptTags.where('tagId').equals(tagId).toArray();
-  if (ptRows.length === 0) return [];
-  const promptIds = ptRows.map((pt) => pt.promptId);
-  return db.prompts.where('id').anyOf(promptIds).filter((p) => !p.isArchived).toArray();
+  const params = new URLSearchParams({
+    includeArchived: 'false',
+    tagIds: tagId,
+  });
+  return apiRequest<Prompt[]>(`/prompts?${params.toString()}`);
 }
 
 export async function setPromptTags(promptId: string, tagIds: string[]): Promise<void> {
-  await db.transaction('rw', db.promptTags, async () => {
-    await db.promptTags.where('promptId').equals(promptId).delete();
-    const rows: PromptTag[] = tagIds.map((tagId) => ({
-      id: crypto.randomUUID(),
-      promptId,
-      tagId,
-    }));
-    await db.promptTags.bulkAdd(rows);
-  });
+  await updatePrompt(promptId, { tagIds });
 }
 
 export async function getTagUsageCount(tagId: string): Promise<number> {
-  const ptRows = await db.promptTags.where('tagId').equals(tagId).toArray();
-  if (ptRows.length === 0) return 0;
-  const promptIds = ptRows.map((pt) => pt.promptId);
-  const prompts = await db.prompts.where('id').anyOf(promptIds).toArray();
-  return prompts.filter((p) => !p.isArchived).length;
+  const tags = await getAllTagsWithCount();
+  return tags.find((tag) => tag.id === tagId)?.promptCount || 0;
 }
 
 // --- PromptVersion CRUD ---
 
 export async function getVersionsForPrompt(promptId: string): Promise<PromptVersion[]> {
-  return db.promptVersions
-    .where('promptId')
-    .equals(promptId)
-    .reverse()
-    .sortBy('versionNumber');
+  return apiRequest<PromptVersion[]>(`/prompts/${encodeURIComponent(promptId)}/versions`);
 }
 
 export async function getLatestVersion(promptId: string): Promise<PromptVersion | undefined> {
-  return db.promptVersions
-    .where('promptId')
-    .equals(promptId)
-    .reverse()
-    .first();
+  try {
+    return await apiRequest<PromptVersion>(
+      `/prompts/${encodeURIComponent(promptId)}/versions/latest`
+    );
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    throw error;
+  }
 }
 
 export async function getVersionById(id: string): Promise<PromptVersion | undefined> {
-  return db.promptVersions.get(id);
+  try {
+    return await apiRequest<PromptVersion>(`/versions/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    throw error;
+  }
 }
 
-export async function getNextVersionNumber(promptId: string): Promise<number> {
-  const count = await db.promptVersions.where('promptId').equals(promptId).count();
-  return count + 1;
-}
-
-export async function createVersion(version: Omit<PromptVersion, 'id' | 'createdAt'>): Promise<string> {
-  const id = crypto.randomUUID();
-  await db.promptVersions.add({
-    ...version,
-    id,
-    createdAt: Date.now(),
-  });
-  return id;
+export async function createVersion(version: CreateVersionPayload): Promise<string> {
+  const response = await apiRequest<CreatedIdResponse>(
+    `/prompts/${encodeURIComponent(version.promptId)}/versions`,
+    {
+      method: 'POST',
+      body: {
+        contentMd: version.contentMd,
+        changeLog: version.changeLog,
+      },
+    }
+  );
+  return response.id;
 }
 
 export async function deleteVersion(id: string): Promise<void> {
-  await db.transaction('rw', db.promptVersions, db.modelVariants, async () => {
-    await db.modelVariants.where('basedOnVersionId').equals(id).delete();
-    await db.promptVersions.delete(id);
+  await apiRequest<void>(`/versions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }
 
 export async function getVersionCount(promptId: string): Promise<number> {
-  return db.promptVersions.where('promptId').equals(promptId).count();
+  const versions = await getVersionsForPrompt(promptId);
+  return versions.length;
 }
 
 // --- ModelVariant CRUD ---
 
 export async function getVariantsForPrompt(promptId: string): Promise<ModelVariant[]> {
-  return db.modelVariants
-    .where('promptId')
-    .equals(promptId)
-    .reverse()
-    .sortBy('updatedAt');
+  return apiRequest<ModelVariant[]>(`/prompts/${encodeURIComponent(promptId)}/variants`);
 }
 
 export async function getVariantsForVersion(versionId: string): Promise<ModelVariant[]> {
-  return db.modelVariants
-    .where('basedOnVersionId')
-    .equals(versionId)
-    .toArray();
+  const version = await getVersionById(versionId);
+  if (!version) return [];
+  const params = new URLSearchParams({ basedOnVersionId: versionId });
+  return apiRequest<ModelVariant[]>(
+    `/prompts/${encodeURIComponent(version.promptId)}/variants?${params.toString()}`
+  );
 }
 
 export async function getVariantById(id: string): Promise<ModelVariant | undefined> {
-  return db.modelVariants.get(id);
+  try {
+    return await apiRequest<ModelVariant>(`/variants/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    throw error;
+  }
 }
 
-export async function createVariant(variant: Omit<ModelVariant, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
-  const id = crypto.randomUUID();
-  const now = Date.now();
-  await db.modelVariants.add({
-    ...variant,
-    id,
-    createdAt: now,
-    updatedAt: now,
-  });
-  return id;
+export async function createVariant(variant: CreateVariantPayload): Promise<string> {
+  const response = await apiRequest<CreatedIdResponse>(
+    `/prompts/${encodeURIComponent(variant.promptId)}/variants`,
+    {
+      method: 'POST',
+      body: {
+        basedOnVersionId: variant.basedOnVersionId,
+        modelName: variant.modelName,
+        contentMd: variant.contentMd,
+      },
+    }
+  );
+  return response.id;
 }
 
 export async function updateVariant(
   id: string,
-  updates: Partial<Pick<ModelVariant, 'contentMd'>>
+  updates: UpdateVariantPayload
 ): Promise<void> {
-  await db.modelVariants.update(id, {
-    ...updates,
-    updatedAt: Date.now(),
+  await apiRequest<void>(`/variants/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: {
+      contentMd: updates.contentMd,
+    },
   });
 }
 
 export async function deleteVariant(id: string): Promise<void> {
-  await db.modelVariants.delete(id);
+  await apiRequest<void>(`/variants/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }

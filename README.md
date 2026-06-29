@@ -36,9 +36,10 @@
 - 导出为 **Markdown** 文件（含所有版本和变体）
 - 导出为 **JSON** 文件（完整数据结构）
 
-### 🔒 离线优先
-- 所有数据存储在浏览器本地 IndexedDB
-- 无需网络连接，完全离线可用
+### 🗄️ 后端数据库存储
+- 前端通过 Spring Boot API 读写数据
+- 提示词、标签、版本和模型变体持久化到 MySQL
+- 支持通过 `VITE_API_BASE_URL` 配置后端地址
 
 ## 安装
 
@@ -49,7 +50,15 @@
 git clone <repo-url>
 cd promt-management
 
-# 安装依赖
+# 初始化后端数据库
+cd promt-management-api
+mysql -u root -p < src/main/resources/db/schema.sql
+
+# 启动后端 API
+mvn spring-boot:run
+
+# 安装前端依赖
+cd ../promt-management-web
 npm install
 
 # 生成图标
@@ -61,11 +70,25 @@ npm run dev
 
 ### 加载到 Chrome
 
-1. 执行 `npm run build` 构建生产版本
+1. 进入 `promt-management-web`，执行 `npm run build` 构建生产版本
 2. 打开 Chrome，访问 `chrome://extensions`
 3. 开启右上角「**开发者模式**」
 4. 点击「**加载已解压的扩展程序**」
-5. 选择项目 `dist/` 目录
+5. 选择 `promt-management-web/dist/` 目录
+
+### 后端地址
+
+前端默认请求本地后端：
+
+```bash
+http://localhost:8080/api
+```
+
+如需修改，创建 `promt-management-web/.env.local`：
+
+```bash
+VITE_API_BASE_URL=http://localhost:8080/api
+```
 
 ## 使用指南
 
@@ -110,7 +133,10 @@ npm run dev
 | React 19 + TypeScript | UI 框架 |
 | Vite 8 | 构建工具 |
 | Tailwind CSS 4 | 样式框架 |
-| Dexie.js | IndexedDB 数据库封装 |
+| Spring Boot 3 | 后端 API |
+| MySQL | 数据库存储 |
+| MyBatis Plus | 后端 ORM/Mapper |
+| Fetch API | 前端 HTTP 请求 |
 | Zustand | 状态管理 |
 | React Router v7 | Hash 路由 |
 | @uiw/react-md-editor | Markdown 编辑器 |
@@ -124,30 +150,36 @@ npm run dev
 
 ```
 promt-management/
-├── src/
-│   ├── background/        # Service Worker（右键菜单、快捷键）
-│   ├── sidepanel/         # 侧边栏主面板入口
-│   ├── popup/             # 工具栏弹窗入口
-│   ├── components/
-│   │   ├── common/        # 通用组件（编辑器、渲染器、对话框等）
-│   │   ├── layout/        # 布局组件（Header、Sidebar）
-│   │   ├── prompts/       # 提示词组件（列表、详情、表单）
-│   │   ├── versions/      # 版本组件（时间线、详情、Diff）
-│   │   ├── variants/      # 变体组件（列表、详情、对比）
-│   │   └── tags/          # 标签组件（Badge、选择器、管理器）
-│   ├── db/                # Dexie.js 数据库层
-│   ├── hooks/             # 自定义 React Hooks
-│   ├── store/             # Zustand 状态管理
-│   ├── types/             # TypeScript 类型定义
-│   ├── utils/             # 工具函数
-│   ├── i18n/              # 中文本地化
-│   └── lib/               # 常量配置
-├── public/
-│   ├── icons/             # 扩展图标
-│   └── _locales/          # Chrome i18n
-├── scripts/               # 构建脚本
-├── dist/                  # 构建产物
-└── vite.config.ts         # Vite 配置
+├── promt-management-web/
+│   ├── src/
+│   │   ├── api/           # HTTP API client
+│   │   ├── db/            # 数据访问门面（调用后端 API）
+│   │   ├── background/    # Service Worker（右键菜单、快捷键）
+│   │   ├── sidepanel/     # 侧边栏主面板入口
+│   │   ├── popup/         # 工具栏弹窗入口
+│   │   ├── components/
+│   │   │   ├── common/    # 通用组件（编辑器、渲染器、对话框等）
+│   │   │   ├── layout/    # 布局组件（Header、Sidebar）
+│   │   │   ├── prompts/   # 提示词组件（列表、详情、表单）
+│   │   │   ├── versions/  # 版本组件（时间线、详情、Diff）
+│   │   │   ├── variants/  # 变体组件（列表、详情、对比）
+│   │   │   └── tags/      # 标签组件（Badge、选择器、管理器）
+│   │   ├── hooks/         # 自定义 React Hooks
+│   │   ├── store/         # Zustand 状态管理
+│   │   ├── types/         # TypeScript 类型定义
+│   │   ├── utils/         # 工具函数
+│   │   ├── i18n/          # 中文本地化
+│   │   └── lib/           # 常量配置
+│   ├── public/
+│   │   ├── icons/         # 扩展图标
+│   │   └── _locales/      # Chrome i18n
+│   ├── scripts/           # 构建脚本
+│   ├── dist/              # 构建产物
+│   └── vite.config.ts     # Vite 配置
+└── promt-management-api/
+    ├── src/main/java/     # Spring Boot API
+    ├── src/main/resources/db/schema.sql
+    └── docs/database-design.md
 ```
 
 ## 数据模型
@@ -163,10 +195,16 @@ Prompt ──< PromptVersion (通用版本，自动递增 1→N)
 ## 开发命令
 
 ```bash
+cd promt-management-web
 npm run dev        # 启动开发服务器
 npm run build      # 构建生产版本
 npm run typecheck  # TypeScript 类型检查
+npm run lint       # 前端 lint
 npm run preview    # 预览构建产物
+
+cd ../promt-management-api
+mvn spring-boot:run # 启动后端 API
+mvn test            # 后端测试
 ```
 
 ## License

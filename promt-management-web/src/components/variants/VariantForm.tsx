@@ -6,6 +6,7 @@ import { useVariants } from '../../hooks';
 import { MODEL_REGISTRY } from '../../types';
 import * as versionDb from '../../db';
 import * as variantDb from '../../db';
+import { getErrorMessage } from '../../utils';
 import zh from '../../i18n/zh';
 import type { PromptVersion } from '../../types';
 import toast from 'react-hot-toast';
@@ -83,8 +84,8 @@ export const VariantForm: React.FC = () => {
         toast.success(zh.variant.createSuccess);
         navigate(`/prompts/${promptId}/variants/${id}`);
       }
-    } catch {
-      toast.error('操作失败');
+    } catch (error) {
+      toast.error(getErrorMessage(error, '操作失败'));
     } finally {
       setSaving(false);
     }

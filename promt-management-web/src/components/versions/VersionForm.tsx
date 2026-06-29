@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { MarkdownEditor } from '../common/MarkdownEditor';
 import { useVersions } from '../../hooks';
+import { getErrorMessage } from '../../utils';
 import zh from '../../i18n/zh';
 import toast from 'react-hot-toast';
 
@@ -28,8 +29,8 @@ export const VersionForm: React.FC = () => {
       });
       toast.success(zh.version.createSuccess);
       navigate(`/prompts/${promptId}/versions/${id}`);
-    } catch {
-      toast.error('创建版本失败');
+    } catch (error) {
+      toast.error(getErrorMessage(error, '创建版本失败'));
     } finally {
       setSaving(false);
     }
