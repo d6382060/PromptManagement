@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { VariantCard } from './VariantCard';
 import { EmptyState } from '../common/EmptyState';
 import { useVariants } from '../../hooks';
@@ -11,11 +11,7 @@ interface VariantListProps {
 }
 
 export const VariantList: React.FC<VariantListProps> = ({ promptId, versionId }) => {
-  const { variants, loadVariants } = useVariants(promptId);
-
-  useEffect(() => {
-    loadVariants();
-  }, [loadVariants]);
+  const { variants } = useVariants(promptId);
 
   const filteredVariants = useMemo(() => {
     if (!versionId) return variants;

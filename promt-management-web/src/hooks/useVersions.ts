@@ -1,13 +1,18 @@
 import { useEffect, useCallback, useMemo } from 'react';
 import { useVersionStore } from '../store';
 import * as versionDb from '../db';
-import type { CreateVersionInput } from '../types';
+import type { CreateVersionInput, PromptVersion } from '../types';
+
+const EMPTY_VERSIONS: PromptVersion[] = [];
 
 export function useVersions(promptId: string | undefined) {
-  const { versionsByPromptId, setVersions, addVersion, removeVersion } = useVersionStore();
+  const versionsByPromptId = useVersionStore((state) => state.versionsByPromptId);
+  const setVersions = useVersionStore((state) => state.setVersions);
+  const addVersion = useVersionStore((state) => state.addVersion);
+  const removeVersion = useVersionStore((state) => state.removeVersion);
 
   const versions = useMemo(
-    () => (promptId ? versionsByPromptId[promptId] || [] : []),
+    () => (promptId ? versionsByPromptId[promptId] || EMPTY_VERSIONS : EMPTY_VERSIONS),
     [promptId, versionsByPromptId]
   );
 

@@ -11,29 +11,38 @@ import type { Tag } from '../../types';
 import { FileSearch } from 'lucide-react';
 
 export const PromptList: React.FC = () => {
-  const { prompts: allPrompts, isLoading, loadPrompts } = usePrompts();
-  const { searchQuery, filterTagIds } = usePromptStore();
+  const { allPrompts, isLoading } = usePrompts();
+  const searchQuery = usePromptStore((state) => state.searchQuery);
+  const filterTagIds = usePromptStore((state) => state.filterTagIds);
   const [promptTags, setPromptTags] = useState<Record<string, Tag[]>>({});
   const [versionCounts, setVersionCounts] = useState<Record<string, number>>({});
   const [variantCounts, setVariantCounts] = useState<Record<string, number>>({});
 
-  useEffect(() => {
-    loadPrompts();
-  }, [loadPrompts]);
+  const activePrompts = useMemo(
+    () => allPrompts.filter((prompt) => !prompt.isArchived),
+    [allPrompts]
+  );
 
   // Load tags and counts for each prompt
   useEffect(() => {
+    let cancelled = false;
+
     const loadPromptData = async () => {
       const ptMap: Record<string, Tag[]> = {};
       const vcMap: Record<string, number> = {};
       const mcMap: Record<string, number> = {};
 
-      for (const p of allPrompts) {
-        const tags = await tagDb.getTagsForPrompt(p.id);
+      for (const p of activePrompts) {
+        const [tags, vc, variants] = await Promise.all([
+          tagDb.getTagsForPrompt(p.id),
+          promptDb.getVersionCount(p.id),
+          promptDb.getVariantsForPrompt(p.id),
+        ]);
+
+        if (cancelled) return;
+
         ptMap[p.id] = tags;
-        const vc = await promptDb.getVersionCount(p.id);
         vcMap[p.id] = vc;
-        const variants = await promptDb.getVariantsForPrompt(p.id);
         mcMap[p.id] = variants.length;
       }
 
@@ -42,16 +51,22 @@ export const PromptList: React.FC = () => {
       setVariantCounts(mcMap);
     };
 
-    if (allPrompts.length > 0) {
+    if (activePrompts.length > 0) {
       loadPromptData();
+    } else {
+      setPromptTags({});
+      setVersionCounts({});
+      setVariantCounts({});
     }
-  }, [allPrompts]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePrompts]);
 
   // Client-side filtering
   const filteredPrompts = useMemo(() => {
-    return allPrompts.filter((p) => {
-      if (p.isArchived) return false;
-
+    return activePrompts.filter((p) => {
       // Search query filter
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
@@ -70,11 +85,11 @@ export const PromptList: React.FC = () => {
 
       return true;
     });
-  }, [allPrompts, searchQuery, filterTagIds, promptTags]);
+  }, [activePrompts, searchQuery, filterTagIds, promptTags]);
 
   if (isLoading) return <LoadingSpinner />;
 
-  if (allPrompts.length === 0) {
+  if (activePrompts.length === 0) {
     return <EmptyState message={zh.prompt.noPrompts} />;
   }
 

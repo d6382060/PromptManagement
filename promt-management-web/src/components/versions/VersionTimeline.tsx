@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { VersionCard } from './VersionCard';
 import { EmptyState } from '../common/EmptyState';
 import { useVersions } from '../../hooks';
@@ -10,11 +10,7 @@ interface VersionTimelineProps {
 }
 
 export const VersionTimeline: React.FC<VersionTimelineProps> = ({ promptId }) => {
-  const { versions, loadVersions } = useVersions(promptId);
-
-  useEffect(() => {
-    loadVersions();
-  }, [loadVersions]);
+  const { versions } = useVersions(promptId);
 
   if (versions.length === 0) {
     return <EmptyState message={zh.version.noVersions} icon={<Layers size={36} strokeWidth={1.5} />} />;

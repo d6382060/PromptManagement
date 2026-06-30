@@ -1,12 +1,20 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { useVariantStore } from '../store';
 import * as variantDb from '../db';
-import type { CreateVariantInput, UpdateVariantInput } from '../types';
+import type { CreateVariantInput, UpdateVariantInput, ModelVariant } from '../types';
+
+const EMPTY_VARIANTS: ModelVariant[] = [];
 
 export function useVariants(promptId: string | undefined) {
-  const { variantsByPromptId, setVariants, addVariant, removeVariant } = useVariantStore();
+  const variantsByPromptId = useVariantStore((state) => state.variantsByPromptId);
+  const setVariants = useVariantStore((state) => state.setVariants);
+  const addVariant = useVariantStore((state) => state.addVariant);
+  const removeVariant = useVariantStore((state) => state.removeVariant);
 
-  const variants = promptId ? variantsByPromptId[promptId] || [] : [];
+  const variants = useMemo(
+    () => (promptId ? variantsByPromptId[promptId] || EMPTY_VARIANTS : EMPTY_VARIANTS),
+    [promptId, variantsByPromptId]
+  );
 
   const loadVariants = useCallback(async () => {
     if (!promptId) return;

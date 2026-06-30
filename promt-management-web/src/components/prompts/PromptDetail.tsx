@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Pencil, Trash2, Plus, GitBranch, Download } from 'lucide-react';
 import { TagBadge } from '../tags/TagBadge';
@@ -17,7 +17,7 @@ import toast from 'react-hot-toast';
 export const PromptDetail: React.FC = () => {
   const { promptId } = useParams<{ promptId: string }>();
   const navigate = useNavigate();
-  const { showConfirm } = useUIStore();
+  const showConfirm = useUIStore((state) => state.showConfirm);
 
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -25,28 +25,48 @@ export const PromptDetail: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
-  const loadPrompt = useCallback(async () => {
-    if (!promptId) return;
-    setLoading(true);
-    try {
-      const p = await promptDb.getPromptById(promptId);
-      if (!p) {
-        navigate('/');
-        return;
-      }
-      setPrompt(p);
-      const ts = await tagDb.getTagsForPrompt(promptId);
-      setTags(ts);
-      const vc = await versionDb.getVersionCount(promptId);
-      setVersionCount(vc);
-    } finally {
-      setLoading(false);
-    }
-  }, [promptId, navigate]);
-
   useEffect(() => {
+    if (!promptId) {
+      navigate('/');
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadPrompt = async () => {
+      setLoading(true);
+      try {
+        const p = await promptDb.getPromptById(promptId);
+        if (cancelled) return;
+
+        if (!p) {
+          navigate('/');
+          return;
+        }
+
+        const [ts, vc] = await Promise.all([
+          tagDb.getTagsForPrompt(promptId),
+          versionDb.getVersionCount(promptId),
+        ]);
+
+        if (cancelled) return;
+
+        setTags(ts);
+        setVersionCount(vc);
+        setPrompt(p);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
     loadPrompt();
-  }, [loadPrompt]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [promptId, navigate]);
 
   const handleDelete = () => {
     showConfirm({
