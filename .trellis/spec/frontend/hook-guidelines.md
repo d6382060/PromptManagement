@@ -68,6 +68,10 @@ export function usePrompts() {
 - mutation 后如果 store 需要排序后或派生后的数据，重新从 db 加载。
 - 只有视图专属补充数据才在组件内部 effect 加载，例如 `PromptList` 中的 tag/count
   映射。
+- 如果 hook 内部已经用 `useEffect` 做初始加载，组件不要再为同一份数据额外
+  `useEffect(() => loadX(), [loadX])`，否则 StrictMode 和 store 更新下容易造成重复请求。
+- hook 返回的派生数组如果会被组件放进 `useEffect` / `useMemo` 依赖，必须用
+  `useMemo` 稳定引用；不要在每次 render 中直接 `filter` 后返回新数组。
 
 ---
 
@@ -100,3 +104,6 @@ loading/error 状态，否则保持这个边界。
 - 不要把 route params 存进全局状态；在组件中从 React Router 读取，或作为参数传入
   hook。
 - 不要绕过 `src/db/` 直接在 hooks 或组件中散落 `fetch` 调用。
+- 不要把 hook 返回的新数组直接作为下游 effect 的触发源。若 effect 内部又会写入
+  local state 或 Zustand，会形成“render -> 新数组 -> effect -> setState -> render”的
+  请求循环。
