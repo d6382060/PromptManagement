@@ -8,6 +8,7 @@ import com.promtmanagement.api.dto.CreatePromptRequest;
 import com.promtmanagement.api.dto.CreateVariantRequest;
 import com.promtmanagement.api.dto.CreateVersionRequest;
 import com.promtmanagement.api.dto.ModelVariantResponse;
+import com.promtmanagement.api.dto.PageResponse;
 import com.promtmanagement.api.dto.PromptResponse;
 import com.promtmanagement.api.dto.PromptVersionResponse;
 import com.promtmanagement.api.dto.TagResponse;
@@ -44,11 +45,13 @@ public class PromptController {
     }
 
     @GetMapping
-    public ApiResponse<List<PromptResponse>> listPrompts(
+    public ApiResponse<PageResponse<PromptResponse>> listPrompts(
             @RequestParam(defaultValue = "false") boolean includeArchived,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) List<String> tagIds) {
-        return ApiResponse.ok(promptService.listPrompts(includeArchived, keyword, tagIds));
+            @RequestParam(required = false) List<String> tagIds,
+            @RequestParam(required = false) Long page,
+            @RequestParam(required = false) Long size) {
+        return ApiResponse.ok(promptService.listPrompts(includeArchived, keyword, tagIds, page, size));
     }
 
     @GetMapping("/{id}")

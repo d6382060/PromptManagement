@@ -5,7 +5,6 @@ import { MarkdownEditor } from '../common/MarkdownEditor';
 import { TagSelector } from '../tags/TagSelector';
 import { usePrompts, useTags } from '../../hooks';
 import * as promptDb from '../../db';
-import * as tagDb from '../../db';
 import { getErrorMessage } from '../../utils';
 import zh from '../../i18n/zh';
 import toast from 'react-hot-toast';
@@ -37,8 +36,7 @@ export const PromptForm: React.FC = () => {
         if (prompt) {
           setTitle(prompt.title);
           setDescription(prompt.description);
-          const ptags = await tagDb.getTagsForPrompt(promptId);
-          setSelectedTagIds(ptags.map((t) => t.id));
+          setSelectedTagIds(prompt.tags.map((tag) => tag.id));
         }
       };
       loadPrompt();

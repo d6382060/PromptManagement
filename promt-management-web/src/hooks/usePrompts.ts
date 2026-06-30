@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useMemo } from 'react';
+import { useEffect, useCallback } from 'react';
 import { usePromptStore } from '../store';
 import * as promptDb from '../db';
 import type { CreatePromptInput, UpdatePromptInput } from '../types';
@@ -6,20 +6,33 @@ import type { CreatePromptInput, UpdatePromptInput } from '../types';
 export function usePrompts() {
   const prompts = usePromptStore((state) => state.prompts);
   const searchQuery = usePromptStore((state) => state.searchQuery);
+  const filterTagIds = usePromptStore((state) => state.filterTagIds);
+  const page = usePromptStore((state) => state.page);
+  const pageSize = usePromptStore((state) => state.pageSize);
+  const total = usePromptStore((state) => state.total);
+  const totalPages = usePromptStore((state) => state.totalPages);
   const isLoading = usePromptStore((state) => state.isLoading);
-  const setPrompts = usePromptStore((state) => state.setPrompts);
+  const setPromptPage = usePromptStore((state) => state.setPromptPage);
   const removePrompt = usePromptStore((state) => state.removePrompt);
+  const setPage = usePromptStore((state) => state.setPage);
+  const setPageSize = usePromptStore((state) => state.setPageSize);
   const setLoading = usePromptStore((state) => state.setLoading);
 
   const loadPrompts = useCallback(async () => {
     setLoading(true);
     try {
-      const all = await promptDb.getAllPrompts();
-      setPrompts(all);
+      const result = await promptDb.getPromptPage({
+        includeArchived: false,
+        keyword: searchQuery,
+        tagIds: filterTagIds,
+        page,
+        size: pageSize,
+      });
+      setPromptPage(result.records, result.total, result.pages, result.page);
     } finally {
       setLoading(false);
     }
-  }, [setPrompts, setLoading]);
+  }, [searchQuery, filterTagIds, page, pageSize, setPromptPage, setLoading]);
 
   useEffect(() => {
     loadPrompts();
@@ -62,27 +75,16 @@ export function usePrompts() {
     [removePrompt]
   );
 
-  // Client-side filtering
-  const filteredPrompts = useMemo(() => prompts.filter((p) => {
-    if (p.isArchived) return false;
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      if (!p.title.toLowerCase().includes(query) && !p.description.toLowerCase().includes(query)) {
-        return false;
-      }
-    }
-    // Tag filtering is done via prompt-tag associations
-    // We'll do a simple client-side pass: if filterTagIds is set,
-    // we filter prompts that have at least one of those tags.
-    // This is handled in the component via getTagsForPrompt, but here we return all
-    // and the component will refine.
-    return true;
-  }), [prompts, searchQuery]);
-
   return {
-    prompts: filteredPrompts,
+    prompts,
     allPrompts: prompts,
     isLoading,
+    page,
+    pageSize,
+    total,
+    totalPages,
+    setPage,
+    setPageSize,
     loadPrompts,
     createPromptWithVersion,
     editPrompt,

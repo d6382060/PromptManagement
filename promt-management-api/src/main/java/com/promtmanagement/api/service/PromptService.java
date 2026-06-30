@@ -2,6 +2,7 @@ package com.promtmanagement.api.service;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,8 +10,10 @@ import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.promtmanagement.api.common.BusinessException;
 import com.promtmanagement.api.dto.CreatePromptRequest;
+import com.promtmanagement.api.dto.PageResponse;
 import com.promtmanagement.api.dto.PromptResponse;
 import com.promtmanagement.api.dto.ResponseMapper;
 import com.promtmanagement.api.dto.TagResponse;
@@ -22,7 +25,9 @@ import com.promtmanagement.api.entity.PromptVersionEntity;
 import com.promtmanagement.api.entity.TagEntity;
 import com.promtmanagement.api.mapper.ModelVariantMapper;
 import com.promtmanagement.api.mapper.PromptMapper;
+import com.promtmanagement.api.mapper.PromptCountRow;
 import com.promtmanagement.api.mapper.PromptTagMapper;
+import com.promtmanagement.api.mapper.PromptTagRow;
 import com.promtmanagement.api.mapper.PromptVersionMapper;
 import com.promtmanagement.api.mapper.TagMapper;
 import com.promtmanagement.api.util.Ids;
@@ -32,6 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PromptService {
+
+    private static final long DEFAULT_PAGE = 1;
+    private static final long DEFAULT_PAGE_SIZE = 20;
+    private static final long MAX_PAGE_SIZE = 100;
 
     private final PromptMapper promptMapper;
     private final PromptVersionMapper promptVersionMapper;
@@ -52,7 +61,15 @@ public class PromptService {
         this.tagMapper = tagMapper;
     }
 
-    public List<PromptResponse> listPrompts(boolean includeArchived, String keyword, List<String> tagIds) {
+    public PageResponse<PromptResponse> listPrompts(
+            boolean includeArchived,
+            String keyword,
+            List<String> tagIds,
+            Long page,
+            Long size) {
+        long normalizedPage = normalizePage(page);
+        long normalizedSize = normalizePageSize(size);
+
         LambdaQueryWrapper<PromptEntity> wrapper = new LambdaQueryWrapper<>();
         if (!includeArchived) {
             wrapper.eq(PromptEntity::getIsArchived, 0);
@@ -64,15 +81,19 @@ public class PromptService {
                     .or()
                     .like(PromptEntity::getDescription, normalizedKeyword));
         }
-        wrapper.orderByDesc(PromptEntity::getUpdatedAt);
-
-        List<PromptEntity> prompts = promptMapper.selectList(wrapper);
         List<String> normalizedTagIds = normalizeIds(tagIds);
         if (!normalizedTagIds.isEmpty()) {
-            prompts = filterPromptsByAllTags(prompts, normalizedTagIds);
+            List<String> promptIds = findPromptIdsHavingAllTags(normalizedTagIds);
+            if (promptIds.isEmpty()) {
+                return PageResponse.empty(normalizedPage, normalizedSize);
+            }
+            wrapper.in(PromptEntity::getId, promptIds);
         }
+        wrapper.orderByDesc(PromptEntity::getUpdatedAt);
 
-        return prompts.stream().map(this::toPromptResponse).toList();
+        Page<PromptEntity> result = promptMapper.selectPage(new Page<>(normalizedPage, normalizedSize), wrapper);
+        List<PromptResponse> records = toPromptResponses(result.getRecords());
+        return PageResponse.of(records, normalizedPage, normalizedSize, result.getTotal());
     }
 
     public PromptResponse getPrompt(String id) {
@@ -177,6 +198,44 @@ public class PromptService {
         return ResponseMapper.toPromptResponse(prompt, tagsForPrompt(prompt.getId()), versionCount, variantCount);
     }
 
+    private List<PromptResponse> toPromptResponses(List<PromptEntity> prompts) {
+        if (prompts.isEmpty()) {
+            return List.of();
+        }
+
+        List<String> promptIds = prompts.stream().map(PromptEntity::getId).toList();
+        Map<String, List<TagResponse>> tagsByPromptId = batchTagsByPromptId(promptIds);
+        Map<String, Long> versionCounts = countVersionsByPromptId(promptIds);
+        Map<String, Long> variantCounts = countVariantsByPromptId(promptIds);
+
+        return prompts.stream()
+                .map(prompt -> ResponseMapper.toPromptResponse(
+                        prompt,
+                        tagsByPromptId.getOrDefault(prompt.getId(), List.of()),
+                        versionCounts.getOrDefault(prompt.getId(), 0L),
+                        variantCounts.getOrDefault(prompt.getId(), 0L)))
+                .toList();
+    }
+
+    private Map<String, List<TagResponse>> batchTagsByPromptId(List<String> promptIds) {
+        Map<String, List<TagResponse>> result = new LinkedHashMap<>();
+        for (PromptTagRow row : promptTagMapper.selectTagsForPromptIds(promptIds)) {
+            TagResponse tag = new TagResponse(row.getId(), row.getName(), row.getColor(), row.getCreatedAt());
+            result.computeIfAbsent(row.getPromptId(), ignored -> new ArrayList<>()).add(tag);
+        }
+        return result;
+    }
+
+    private Map<String, Long> countVersionsByPromptId(List<String> promptIds) {
+        return promptVersionMapper.countByPromptIds(promptIds).stream()
+                .collect(Collectors.toMap(PromptCountRow::getPromptId, PromptCountRow::getCount));
+    }
+
+    private Map<String, Long> countVariantsByPromptId(List<String> promptIds) {
+        return modelVariantMapper.countByPromptIds(promptIds).stream()
+                .collect(Collectors.toMap(PromptCountRow::getPromptId, PromptCountRow::getCount));
+    }
+
     private List<TagResponse> tagsForPrompt(String promptId) {
         List<PromptTagEntity> rows = promptTagMapper.selectList(Wrappers.<PromptTagEntity>lambdaQuery()
                 .eq(PromptTagEntity::getPromptId, promptId));
@@ -211,23 +270,16 @@ public class PromptService {
         }
     }
 
-    private List<PromptEntity> filterPromptsByAllTags(List<PromptEntity> prompts, List<String> tagIds) {
-        if (prompts.isEmpty()) {
-            return List.of();
-        }
-        List<String> promptIds = prompts.stream().map(PromptEntity::getId).toList();
+    private List<String> findPromptIdsHavingAllTags(List<String> tagIds) {
         List<PromptTagEntity> rows = promptTagMapper.selectList(Wrappers.<PromptTagEntity>lambdaQuery()
-                .in(PromptTagEntity::getPromptId, promptIds)
                 .in(PromptTagEntity::getTagId, tagIds));
         Map<String, Set<String>> tagIdsByPromptId = rows.stream()
                 .collect(Collectors.groupingBy(
                         PromptTagEntity::getPromptId,
                         Collectors.mapping(PromptTagEntity::getTagId, Collectors.toSet())));
-        return prompts.stream()
-                .filter(prompt -> {
-                    Set<String> promptTagIds = tagIdsByPromptId.get(prompt.getId());
-                    return promptTagIds != null && promptTagIds.containsAll(tagIds);
-                })
+        return tagIdsByPromptId.entrySet().stream()
+                .filter(entry -> entry.getValue().containsAll(tagIds))
+                .map(Map.Entry::getKey)
                 .toList();
     }
 
@@ -242,5 +294,25 @@ public class PromptService {
             }
         }
         return result.stream().distinct().toList();
+    }
+
+    private long normalizePage(Long page) {
+        if (page == null) {
+            return DEFAULT_PAGE;
+        }
+        if (page < 1) {
+            throw BusinessException.badRequest("页码必须大于等于 1");
+        }
+        return page;
+    }
+
+    private long normalizePageSize(Long size) {
+        if (size == null) {
+            return DEFAULT_PAGE_SIZE;
+        }
+        if (size < 1) {
+            throw BusinessException.badRequest("每页数量必须大于等于 1");
+        }
+        return Math.min(size, MAX_PAGE_SIZE);
     }
 }

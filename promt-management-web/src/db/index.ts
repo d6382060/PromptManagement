@@ -1,5 +1,13 @@
 import { apiRequest, isNotFoundError } from '../api/client';
-import type { Prompt, PromptVersion, ModelVariant, Tag, TagWithCount } from '../types';
+import type {
+  ModelVariant,
+  Prompt,
+  PromptListQuery,
+  PromptPage,
+  PromptVersion,
+  Tag,
+  TagWithCount,
+} from '../types';
 
 interface CreatedIdResponse {
   id: string;
@@ -30,13 +38,44 @@ type UpdateVariantPayload = Partial<Pick<ModelVariant, 'contentMd'>>;
 
 // --- Prompt CRUD ---
 
+const DEFAULT_PROMPT_PAGE_SIZE = 20;
+
+export async function getPromptPage(query: PromptListQuery = {}): Promise<PromptPage> {
+  const requestedPage = query.page ?? 1;
+  const requestedSize = query.size ?? DEFAULT_PROMPT_PAGE_SIZE;
+  const params = new URLSearchParams({
+    includeArchived: String(query.includeArchived ?? false),
+    page: String(requestedPage),
+    size: String(requestedSize),
+  });
+
+  const keyword = query.keyword?.trim();
+  if (keyword) {
+    params.set('keyword', keyword);
+  }
+  for (const tagId of query.tagIds ?? []) {
+    if (tagId.trim()) {
+      params.append('tagIds', tagId.trim());
+    }
+  }
+
+  const response = await apiRequest<PromptPage | Prompt[]>(`/prompts?${params.toString()}`);
+  return normalizePromptPage(response, requestedPage, requestedSize);
+}
+
 export async function getAllPrompts(includeArchived = false): Promise<Prompt[]> {
-  return apiRequest<Prompt[]>(`/prompts?includeArchived=${String(includeArchived)}`);
+  const page = await getPromptPage({
+    includeArchived,
+    page: 1,
+    size: DEFAULT_PROMPT_PAGE_SIZE,
+  });
+  return page.records;
 }
 
 export async function getPromptById(id: string): Promise<Prompt | undefined> {
   try {
-    return await apiRequest<Prompt>(`/prompts/${encodeURIComponent(id)}`);
+    const prompt = await apiRequest<Prompt>(`/prompts/${encodeURIComponent(id)}`);
+    return normalizePromptSummary(prompt);
   } catch (error) {
     if (isNotFoundError(error)) return undefined;
     throw error;
@@ -74,11 +113,8 @@ export async function deletePrompt(id: string): Promise<void> {
 }
 
 export async function searchPrompts(query: string): Promise<Prompt[]> {
-  const params = new URLSearchParams({
-    includeArchived: 'false',
-    keyword: query,
-  });
-  return apiRequest<Prompt[]>(`/prompts?${params.toString()}`);
+  const page = await getPromptPage({ includeArchived: false, keyword: query });
+  return page.records;
 }
 
 // --- Tag CRUD ---
@@ -122,11 +158,8 @@ export async function getTagsForPrompt(promptId: string): Promise<Tag[]> {
 }
 
 export async function getPromptsForTag(tagId: string): Promise<Prompt[]> {
-  const params = new URLSearchParams({
-    includeArchived: 'false',
-    tagIds: tagId,
-  });
-  return apiRequest<Prompt[]>(`/prompts?${params.toString()}`);
+  const page = await getPromptPage({ includeArchived: false, tagIds: [tagId] });
+  return page.records;
 }
 
 export async function setPromptTags(promptId: string, tagIds: string[]): Promise<void> {
@@ -244,4 +277,48 @@ export async function deleteVariant(id: string): Promise<void> {
   await apiRequest<void>(`/variants/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+}
+
+function normalizePromptPage(
+  response: PromptPage | Prompt[],
+  requestedPage: number,
+  requestedSize: number
+): PromptPage {
+  if (Array.isArray(response)) {
+    const allRecords = response.map(normalizePromptSummary);
+    const pages = allRecords.length === 0 ? 0 : Math.ceil(allRecords.length / requestedSize);
+    const start = (requestedPage - 1) * requestedSize;
+    const records = allRecords.slice(start, start + requestedSize);
+    return {
+      records,
+      page: requestedPage,
+      size: requestedSize,
+      total: allRecords.length,
+      pages,
+      hasPrevious: requestedPage > 1 && pages > 0,
+      hasNext: pages > 0 && requestedPage < pages,
+    };
+  }
+
+  const records = Array.isArray(response.records)
+    ? response.records.map(normalizePromptSummary)
+    : [];
+  return {
+    records,
+    page: response.page ?? requestedPage,
+    size: response.size ?? requestedSize,
+    total: response.total ?? records.length,
+    pages: response.pages ?? (records.length === 0 ? 0 : Math.ceil(records.length / requestedSize)),
+    hasPrevious: response.hasPrevious ?? false,
+    hasNext: response.hasNext ?? false,
+  };
+}
+
+function normalizePromptSummary(prompt: Prompt): Prompt {
+  return {
+    ...prompt,
+    tags: Array.isArray(prompt.tags) ? prompt.tags : [],
+    versionCount: prompt.versionCount ?? 0,
+    variantCount: prompt.variantCount ?? 0,
+  };
 }

@@ -14,7 +14,7 @@
 
 ```text
 GET    /api/health
-GET    /api/prompts?includeArchived=false&keyword=&tagIds=
+GET    /api/prompts?includeArchived=false&keyword=&tagIds=&page=1&size=20
 GET    /api/prompts/{id}
 POST   /api/prompts
 PUT    /api/prompts/{id}
@@ -69,6 +69,23 @@ Required unique keys:
   "timestamp": 1710000000000
 }
 ```
+
+- `GET /api/prompts` returns `ApiResponse<PageResponse<PromptResponse>>`:
+
+```json
+{
+  "records": [],
+  "page": 1,
+  "size": 20,
+  "total": 0,
+  "pages": 0,
+  "hasPrevious": false,
+  "hasNext": false
+}
+```
+
+- `PromptResponse` includes list-card summary fields: `tags`, `versionCount`, `variantCount`.
+- Prompt list summary data must be assembled in backend batch queries for the current page. Do not query tags, version count, or variant count once per prompt in the list path.
 
 - MyBatis Plus must keep `map-underscore-to-camel-case: true`.
 - CORS must allow local frontend origins and Chrome extension origins through `app.cors.allowed-origin-patterns`.

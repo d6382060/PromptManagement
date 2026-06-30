@@ -7,7 +7,6 @@ import { VariantList } from '../variants/VariantList';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { useUIStore } from '../../store';
 import * as promptDb from '../../db';
-import * as tagDb from '../../db';
 import * as versionDb from '../../db';
 import { buildExportData, exportAsMarkdown, exportAsJson, downloadFile } from '../../utils';
 import zh from '../../i18n/zh';
@@ -44,15 +43,8 @@ export const PromptDetail: React.FC = () => {
           return;
         }
 
-        const [ts, vc] = await Promise.all([
-          tagDb.getTagsForPrompt(promptId),
-          versionDb.getVersionCount(promptId),
-        ]);
-
-        if (cancelled) return;
-
-        setTags(ts);
-        setVersionCount(vc);
+        setTags(p.tags);
+        setVersionCount(p.versionCount);
         setPrompt(p);
       } finally {
         if (!cancelled) {

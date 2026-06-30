@@ -1,31 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Plus, Sparkles } from 'lucide-react';
 import * as promptDb from '../db';
-import * as tagDb from '../db';
 import { TagBadge } from '../components/tags/TagBadge';
 import { formatRelativeDate, getErrorMessage } from '../utils';
 import zh from '../i18n/zh';
-import type { Prompt, Tag } from '../types';
+import type { Prompt } from '../types';
 import toast, { Toaster } from 'react-hot-toast';
 
 const PopupApp: React.FC = () => {
   const [recentPrompts, setRecentPrompts] = useState<Prompt[]>([]);
-  const [promptTags, setPromptTags] = useState<Record<string, Tag[]>>({});
   const [captureTitle, setCaptureTitle] = useState('');
   const [captureContent, setCaptureContent] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const loadRecent = async () => {
-      const all = await promptDb.getAllPrompts();
-      const recent = all.slice(0, 5);
-      setRecentPrompts(recent);
-
-      const ptMap: Record<string, Tag[]> = {};
-      for (const p of recent) {
-        ptMap[p.id] = await tagDb.getTagsForPrompt(p.id);
-      }
-      setPromptTags(ptMap);
+      const page = await promptDb.getPromptPage({ size: 5 });
+      setRecentPrompts(page.records);
     };
     loadRecent();
   }, []);
@@ -53,8 +44,8 @@ const PopupApp: React.FC = () => {
       toast.success(zh.prompt.createSuccess);
 
       // Refresh recent list
-      const all = await promptDb.getAllPrompts();
-      setRecentPrompts(all.slice(0, 5));
+      const page = await promptDb.getPromptPage({ size: 5 });
+      setRecentPrompts(page.records);
 
       // Open side panel for the current window
       if (chrome.sidePanel) {
@@ -147,7 +138,7 @@ const PopupApp: React.FC = () => {
                   <span className="text-xs text-gray-400">
                     {formatRelativeDate(p.updatedAt)}
                   </span>
-                  {(promptTags[p.id] || []).slice(0, 2).map((tag) => (
+                  {p.tags.slice(0, 2).map((tag) => (
                     <TagBadge key={tag.id} name={tag.name} color={tag.color} size="sm" />
                   ))}
                 </div>
