@@ -106,3 +106,37 @@ Replaced frontend Dexie storage with backend API persistence, updated README and
 ### Next Steps
 
 - None - task complete
+
+
+## Session 4: Fix frontend repeated prompt API calls
+
+**Date**: 2026-06-30
+**Task**: Fix frontend repeated prompt API calls
+**Branch**: `master`
+
+### Summary
+
+修复前端提示词列表和详情页因派生数组引用不稳定、重复初始化加载和全量 Zustand 订阅导致的 versions/variants/tags 接口循环请求；补充 hook 数据加载规范。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `25f5d78` | (see git log) |
+| `0af6729` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
