@@ -140,3 +140,37 @@ Replaced frontend Dexie storage with backend API persistence, updated README and
 ### Next Steps
 
 - None - task complete
+
+
+## Session 5: 优化提示词列表接口聚合与分页
+
+**Date**: 2026-06-30
+**Task**: 优化提示词列表接口聚合与分页
+**Branch**: `master`
+
+### Summary
+
+将提示词列表接口改为分页聚合返回标签和版本/变体数量，前端列表与弹窗改为消费列表摘要并兼容旧数组响应，消除列表页逐条请求。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `421625d` | (see git log) |
+| `aeeed49` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
