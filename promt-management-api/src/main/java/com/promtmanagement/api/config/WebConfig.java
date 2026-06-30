@@ -1,31 +1,31 @@
 package com.promtmanagement.api.config;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
+
+import java.util.Arrays;
 
 @Configuration
-@ConfigurationProperties(prefix = "app.cors")
-public class WebConfig implements WebMvcConfigurer {
+public class WebConfig {
 
-    private String[] allowedOriginPatterns = new String[0];
+    @Bean
+    public CorsFilter corsFilter() {
+        CorsConfiguration config = new CorsConfiguration();
 
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-                .allowedOriginPatterns(allowedOriginPatterns)
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(false)
-                .maxAge(3600);
-    }
+        // 动态 echo 请求的 Origin，支持浏览器插件和任意来源
+        config.addAllowedOriginPattern("*");
 
-    public String[] getAllowedOriginPatterns() {
-        return allowedOriginPatterns;
-    }
+        config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(Arrays.asList("*"));
+        config.setAllowCredentials(false);
+        config.setMaxAge(3600L);
 
-    public void setAllowedOriginPatterns(String[] allowedOriginPatterns) {
-        this.allowedOriginPatterns = allowedOriginPatterns;
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+
+        return new CorsFilter(source);
     }
 }
