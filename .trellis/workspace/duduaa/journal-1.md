@@ -174,3 +174,36 @@ Replaced frontend Dexie storage with backend API persistence, updated README and
 ### Next Steps
 
 - None - task complete
+
+
+## Session 6: promt-management-web 本地缓存同步优化
+
+**Date**: 2026-07-06
+**Task**: promt-management-web 本地缓存同步优化
+**Branch**: `master`
+
+### Summary
+
+实现 promt-management-web IndexedDB 本地读缓存、首次/每日/手动同步、cache-first 数据门面，并同步前端状态管理规范。验证通过 typecheck、lint、build。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `aa9e695` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
