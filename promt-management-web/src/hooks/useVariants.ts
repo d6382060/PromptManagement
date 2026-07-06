@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useMemo } from 'react';
-import { useVariantStore } from '../store';
+import { useSyncStore, useVariantStore } from '../store';
 import * as variantDb from '../db';
 import type { CreateVariantInput, UpdateVariantInput, ModelVariant } from '../types';
 
@@ -10,6 +10,7 @@ export function useVariants(promptId: string | undefined) {
   const setVariants = useVariantStore((state) => state.setVariants);
   const addVariant = useVariantStore((state) => state.addVariant);
   const removeVariant = useVariantStore((state) => state.removeVariant);
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const variants = useMemo(
     () => (promptId ? variantsByPromptId[promptId] || EMPTY_VARIANTS : EMPTY_VARIANTS),
@@ -26,7 +27,7 @@ export function useVariants(promptId: string | undefined) {
     if (promptId) {
       loadVariants();
     }
-  }, [promptId, loadVariants]);
+  }, [promptId, loadVariants, syncRevision]);
 
   const createNewVariant = useCallback(
     async (input: CreateVariantInput) => {

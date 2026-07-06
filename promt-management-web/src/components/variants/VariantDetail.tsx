@@ -4,7 +4,7 @@ import { ArrowLeft, Pencil, Trash2, Clock, Eye, Code2 } from 'lucide-react';
 import { VariantCompare } from './VariantCompare';
 import { MarkdownRenderer } from '../common/MarkdownRenderer';
 import { LoadingSpinner } from '../common/LoadingSpinner';
-import { useUIStore } from '../../store';
+import { useSyncStore, useUIStore } from '../../store';
 import { MODEL_REGISTRY } from '../../types';
 import { formatDate } from '../../utils';
 import * as variantDb from '../../db';
@@ -17,6 +17,7 @@ export const VariantDetail: React.FC = () => {
   const { promptId, variantId } = useParams<{ promptId: string; variantId: string }>();
   const navigate = useNavigate();
   const { showConfirm } = useUIStore();
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const [variant, setVariant] = useState<ModelVariant | null>(null);
   const [baseVersion, setBaseVersion] = useState<PromptVersion | null>(null);
@@ -42,7 +43,7 @@ export const VariantDetail: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, syncRevision]);
 
   const handleDelete = () => {
     showConfirm({

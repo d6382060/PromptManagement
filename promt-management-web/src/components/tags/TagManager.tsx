@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useTags } from '../../hooks';
-import { useUIStore } from '../../store';
+import { useSyncStore, useUIStore } from '../../store';
 import { DEFAULT_TAG_COLORS } from '../../lib/constants';
 import zh from '../../i18n/zh';
 import type { TagWithCount } from '../../types';
@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 export const TagManager: React.FC = () => {
   const { editTag, deleteTagById, createNewTag, getTagsWithCount } = useTags();
   const { showConfirm } = useUIStore();
+  const syncRevision = useSyncStore((state) => state.revision);
   const [tagsWithCount, setTagsWithCount] = useState<TagWithCount[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -25,7 +26,7 @@ export const TagManager: React.FC = () => {
 
   useEffect(() => {
     loadTagsWithCount();
-  }, [loadTagsWithCount]);
+  }, [loadTagsWithCount, syncRevision]);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;

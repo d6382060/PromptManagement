@@ -1,4 +1,5 @@
-import { apiRequest, isNotFoundError } from '../api/client';
+import * as localCache from './localCache';
+import * as remoteDb from './remote';
 import type {
   ModelVariant,
   Prompt,
@@ -8,108 +9,110 @@ import type {
   Tag,
   TagWithCount,
 } from '../types';
+import type {
+  SyncMetadata,
+} from './localCache';
+import type {
+  CreatePromptPayload,
+  CreateVariantPayload,
+  CreateVersionPayload,
+  UpdatePromptPayload,
+  UpdateVariantPayload,
+} from './remote';
 
-interface CreatedIdResponse {
-  id: string;
+export type { SyncMetadata } from './localCache';
+
+let activeSyncPromise: Promise<SyncMetadata> | null = null;
+
+export function canAttemptRemoteSync(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine;
 }
 
-interface CreatePromptPayload {
-  title: string;
-  description: string;
-  isArchived?: number;
-  tagIds?: string[];
-  firstVersionContent: string;
-  firstVersionChangeLog?: string;
+export function getLocalDateKey(timestamp = Date.now()): string {
+  const date = new Date(timestamp);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-interface UpdatePromptPayload {
-  title?: string;
-  description?: string;
-  tagIds?: string[];
-  isArchived?: number;
+export function getSyncMetadata(): Promise<SyncMetadata | undefined> {
+  return localCache.getSyncMetadata();
 }
 
-type CreateVersionPayload = Pick<PromptVersion, 'promptId' | 'contentMd' | 'changeLog'> &
-  Partial<Pick<PromptVersion, 'versionNumber'>>;
+export function hasCompletedSync(): Promise<boolean> {
+  return localCache.hasCompletedSync();
+}
 
-type CreateVariantPayload = Omit<ModelVariant, 'id' | 'createdAt' | 'updatedAt'>;
+export async function syncLocalCache(): Promise<SyncMetadata> {
+  activeSyncPromise ??= performSync().finally(() => {
+    activeSyncPromise = null;
+  });
+  return activeSyncPromise;
+}
 
-type UpdateVariantPayload = Partial<Pick<ModelVariant, 'contentMd'>>;
+export async function syncIfNeededToday(): Promise<SyncMetadata | undefined> {
+  if (!canAttemptRemoteSync()) {
+    return localCache.getSyncMetadata();
+  }
 
-// --- Prompt CRUD ---
-
-const DEFAULT_PROMPT_PAGE_SIZE = 20;
+  const metadata = await localCache.getSyncMetadata();
+  if (metadata?.lastSyncedDate === getLocalDateKey()) {
+    return metadata;
+  }
+  return syncLocalCache();
+}
 
 export async function getPromptPage(query: PromptListQuery = {}): Promise<PromptPage> {
-  const requestedPage = query.page ?? 1;
-  const requestedSize = query.size ?? DEFAULT_PROMPT_PAGE_SIZE;
-  const params = new URLSearchParams({
-    includeArchived: String(query.includeArchived ?? false),
-    page: String(requestedPage),
-    size: String(requestedSize),
-  });
-
-  const keyword = query.keyword?.trim();
-  if (keyword) {
-    params.set('keyword', keyword);
+  if (await canReadFromCache()) {
+    return localCache.getPromptPageFromCache(query);
   }
-  for (const tagId of query.tagIds ?? []) {
-    if (tagId.trim()) {
-      params.append('tagIds', tagId.trim());
+
+  if (canAttemptRemoteSync()) {
+    try {
+      await syncLocalCache();
+      return localCache.getPromptPageFromCache(query);
+    } catch {
+      return remoteDb.getPromptPage(query);
     }
   }
 
-  const response = await apiRequest<PromptPage | Prompt[]>(`/prompts?${params.toString()}`);
-  return normalizePromptPage(response, requestedPage, requestedSize);
+  return localCache.getPromptPageFromCache(query);
 }
 
 export async function getAllPrompts(includeArchived = false): Promise<Prompt[]> {
-  const page = await getPromptPage({
-    includeArchived,
-    page: 1,
-    size: DEFAULT_PROMPT_PAGE_SIZE,
-  });
-  return page.records;
+  if (await canReadFromCache()) {
+    return localCache.getAllPromptsFromCache(includeArchived);
+  }
+  return remoteDb.getAllPrompts(includeArchived);
 }
 
 export async function getPromptById(id: string): Promise<Prompt | undefined> {
-  try {
-    const prompt = await apiRequest<Prompt>(`/prompts/${encodeURIComponent(id)}`);
-    return normalizePromptSummary(prompt);
-  } catch (error) {
-    if (isNotFoundError(error)) return undefined;
-    throw error;
+  if (await canReadFromCache()) {
+    const cached = await localCache.getPromptByIdFromCache(id);
+    if (cached) return cached;
   }
+  if (!canAttemptRemoteSync()) return undefined;
+  return remoteDb.getPromptById(id);
 }
 
 export async function createPrompt(prompt: CreatePromptPayload): Promise<string> {
-  const response = await apiRequest<CreatedIdResponse>('/prompts', {
-    method: 'POST',
-    body: {
-      title: prompt.title,
-      description: prompt.description,
-      tagIds: prompt.tagIds || [],
-      firstVersionContent: prompt.firstVersionContent,
-      firstVersionChangeLog: prompt.firstVersionChangeLog,
-    },
-  });
-  return response.id;
+  const id = await remoteDb.createPrompt(prompt);
+  await updateCacheAfterMutation(() => refreshPromptSnapshot(id));
+  return id;
 }
 
 export async function updatePrompt(
   id: string,
   updates: UpdatePromptPayload
 ): Promise<void> {
-  await apiRequest<void>(`/prompts/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: updates,
-  });
+  await remoteDb.updatePrompt(id, updates);
+  await updateCacheAfterMutation(() => refreshPromptSnapshot(id));
 }
 
 export async function deletePrompt(id: string): Promise<void> {
-  await apiRequest<void>(`/prompts/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  await remoteDb.deletePrompt(id);
+  await updateCacheAfterMutation(() => localCache.deletePromptCascadeFromCache(id));
 }
 
 export async function searchPrompts(query: string): Promise<Prompt[]> {
@@ -117,49 +120,60 @@ export async function searchPrompts(query: string): Promise<Prompt[]> {
   return page.records;
 }
 
-// --- Tag CRUD ---
-
 export async function getAllTags(): Promise<Tag[]> {
-  return apiRequest<Tag[]>('/tags');
+  if (await canReadFromCache()) {
+    return localCache.getAllTagsFromCache();
+  }
+  return remoteDb.getAllTags();
 }
 
 export async function getAllTagsWithCount(): Promise<TagWithCount[]> {
-  return apiRequest<TagWithCount[]>('/tags/with-count');
+  if (await canReadFromCache()) {
+    return localCache.getAllTagsWithCountFromCache();
+  }
+  return remoteDb.getAllTagsWithCount();
 }
 
 export async function createTag(tag: Omit<Tag, 'id' | 'createdAt'>): Promise<string> {
-  const response = await apiRequest<CreatedIdResponse>('/tags', {
-    method: 'POST',
-    body: tag,
+  const id = await remoteDb.createTag(tag);
+  await updateCacheAfterMutation(async () => {
+    const tags = await remoteDb.getAllTags();
+    await localCache.replaceTagsInCache(tags);
   });
-  return response.id;
+  return id;
 }
 
 export async function updateTag(
   id: string,
   updates: Partial<Pick<Tag, 'name' | 'color'>>
 ): Promise<void> {
-  await apiRequest<void>(`/tags/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: updates,
+  await remoteDb.updateTag(id, updates);
+  await updateCacheAfterMutation(async () => {
+    const tags = await remoteDb.getAllTags();
+    const tag = tags.find((item) => item.id === id);
+    if (tag) {
+      await localCache.upsertTagInCache(tag);
+    }
   });
 }
 
 export async function deleteTag(id: string): Promise<void> {
-  await apiRequest<void>(`/tags/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  await remoteDb.deleteTag(id);
+  await updateCacheAfterMutation(() => localCache.deleteTagFromCache(id));
 }
 
-// --- PromptTag helpers ---
-
 export async function getTagsForPrompt(promptId: string): Promise<Tag[]> {
-  return apiRequest<Tag[]>(`/prompts/${encodeURIComponent(promptId)}/tags`);
+  if (await canReadFromCache()) {
+    return localCache.getTagsForPromptFromCache(promptId);
+  }
+  return remoteDb.getTagsForPrompt(promptId);
 }
 
 export async function getPromptsForTag(tagId: string): Promise<Prompt[]> {
-  const page = await getPromptPage({ includeArchived: false, tagIds: [tagId] });
-  return page.records;
+  if (await canReadFromCache()) {
+    return localCache.getPromptsForTagFromCache(tagId);
+  }
+  return remoteDb.getPromptsForTag(tagId);
 }
 
 export async function setPromptTags(promptId: string, tagIds: string[]): Promise<void> {
@@ -167,54 +181,51 @@ export async function setPromptTags(promptId: string, tagIds: string[]): Promise
 }
 
 export async function getTagUsageCount(tagId: string): Promise<number> {
-  const tags = await getAllTagsWithCount();
-  return tags.find((tag) => tag.id === tagId)?.promptCount || 0;
+  if (await canReadFromCache()) {
+    return localCache.getTagUsageCountFromCache(tagId);
+  }
+  return remoteDb.getTagUsageCount(tagId);
 }
-
-// --- PromptVersion CRUD ---
 
 export async function getVersionsForPrompt(promptId: string): Promise<PromptVersion[]> {
-  return apiRequest<PromptVersion[]>(`/prompts/${encodeURIComponent(promptId)}/versions`);
+  if (await canReadFromCache()) {
+    return localCache.getVersionsForPromptFromCache(promptId);
+  }
+  return remoteDb.getVersionsForPrompt(promptId);
 }
 
-export async function getLatestVersion(promptId: string): Promise<PromptVersion | undefined> {
-  try {
-    return await apiRequest<PromptVersion>(
-      `/prompts/${encodeURIComponent(promptId)}/versions/latest`
-    );
-  } catch (error) {
-    if (isNotFoundError(error)) return undefined;
-    throw error;
+export async function getLatestVersion(
+  promptId: string
+): Promise<PromptVersion | undefined> {
+  if (await canReadFromCache()) {
+    const cached = await localCache.getLatestVersionFromCache(promptId);
+    if (cached) return cached;
   }
+  if (!canAttemptRemoteSync()) return undefined;
+  return remoteDb.getLatestVersion(promptId);
 }
 
 export async function getVersionById(id: string): Promise<PromptVersion | undefined> {
-  try {
-    return await apiRequest<PromptVersion>(`/versions/${encodeURIComponent(id)}`);
-  } catch (error) {
-    if (isNotFoundError(error)) return undefined;
-    throw error;
+  if (await canReadFromCache()) {
+    const cached = await localCache.getVersionByIdFromCache(id);
+    if (cached) return cached;
   }
+  if (!canAttemptRemoteSync()) return undefined;
+  return remoteDb.getVersionById(id);
 }
 
 export async function createVersion(version: CreateVersionPayload): Promise<string> {
-  const response = await apiRequest<CreatedIdResponse>(
-    `/prompts/${encodeURIComponent(version.promptId)}/versions`,
-    {
-      method: 'POST',
-      body: {
-        contentMd: version.contentMd,
-        changeLog: version.changeLog,
-      },
-    }
-  );
-  return response.id;
+  const id = await remoteDb.createVersion(version);
+  await updateCacheAfterMutation(() => refreshPromptSnapshot(version.promptId));
+  return id;
 }
 
 export async function deleteVersion(id: string): Promise<void> {
-  await apiRequest<void>(`/versions/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const version = await getVersionById(id);
+  await remoteDb.deleteVersion(id);
+  if (version) {
+    await updateCacheAfterMutation(() => refreshPromptSnapshot(version.promptId));
+  }
 }
 
 export async function getVersionCount(promptId: string): Promise<number> {
@@ -222,103 +233,119 @@ export async function getVersionCount(promptId: string): Promise<number> {
   return versions.length;
 }
 
-// --- ModelVariant CRUD ---
-
 export async function getVariantsForPrompt(promptId: string): Promise<ModelVariant[]> {
-  return apiRequest<ModelVariant[]>(`/prompts/${encodeURIComponent(promptId)}/variants`);
+  if (await canReadFromCache()) {
+    return localCache.getVariantsForPromptFromCache(promptId);
+  }
+  return remoteDb.getVariantsForPrompt(promptId);
 }
 
 export async function getVariantsForVersion(versionId: string): Promise<ModelVariant[]> {
-  const version = await getVersionById(versionId);
-  if (!version) return [];
-  const params = new URLSearchParams({ basedOnVersionId: versionId });
-  return apiRequest<ModelVariant[]>(
-    `/prompts/${encodeURIComponent(version.promptId)}/variants?${params.toString()}`
-  );
+  if (await canReadFromCache()) {
+    return localCache.getVariantsForVersionFromCache(versionId);
+  }
+  return remoteDb.getVariantsForVersion(versionId);
 }
 
 export async function getVariantById(id: string): Promise<ModelVariant | undefined> {
-  try {
-    return await apiRequest<ModelVariant>(`/variants/${encodeURIComponent(id)}`);
-  } catch (error) {
-    if (isNotFoundError(error)) return undefined;
-    throw error;
+  if (await canReadFromCache()) {
+    const cached = await localCache.getVariantByIdFromCache(id);
+    if (cached) return cached;
   }
+  if (!canAttemptRemoteSync()) return undefined;
+  return remoteDb.getVariantById(id);
 }
 
 export async function createVariant(variant: CreateVariantPayload): Promise<string> {
-  const response = await apiRequest<CreatedIdResponse>(
-    `/prompts/${encodeURIComponent(variant.promptId)}/variants`,
-    {
-      method: 'POST',
-      body: {
-        basedOnVersionId: variant.basedOnVersionId,
-        modelName: variant.modelName,
-        contentMd: variant.contentMd,
-      },
-    }
-  );
-  return response.id;
+  const id = await remoteDb.createVariant(variant);
+  await updateCacheAfterMutation(() => refreshPromptSnapshot(variant.promptId));
+  return id;
 }
 
 export async function updateVariant(
   id: string,
   updates: UpdateVariantPayload
 ): Promise<void> {
-  await apiRequest<void>(`/variants/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: {
-      contentMd: updates.contentMd,
-    },
+  await remoteDb.updateVariant(id, updates);
+  await updateCacheAfterMutation(async () => {
+    const variant = await remoteDb.getVariantById(id);
+    if (variant) {
+      await localCache.upsertVariantInCache(variant);
+    }
   });
 }
 
 export async function deleteVariant(id: string): Promise<void> {
-  await apiRequest<void>(`/variants/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
-}
-
-function normalizePromptPage(
-  response: PromptPage | Prompt[],
-  requestedPage: number,
-  requestedSize: number
-): PromptPage {
-  if (Array.isArray(response)) {
-    const allRecords = response.map(normalizePromptSummary);
-    const pages = allRecords.length === 0 ? 0 : Math.ceil(allRecords.length / requestedSize);
-    const start = (requestedPage - 1) * requestedSize;
-    const records = allRecords.slice(start, start + requestedSize);
-    return {
-      records,
-      page: requestedPage,
-      size: requestedSize,
-      total: allRecords.length,
-      pages,
-      hasPrevious: requestedPage > 1 && pages > 0,
-      hasNext: pages > 0 && requestedPage < pages,
-    };
+  const variant = await getVariantById(id);
+  await remoteDb.deleteVariant(id);
+  if (variant) {
+    await updateCacheAfterMutation(() => refreshPromptSnapshot(variant.promptId));
   }
-
-  const records = Array.isArray(response.records)
-    ? response.records.map(normalizePromptSummary)
-    : [];
-  return {
-    records,
-    page: response.page ?? requestedPage,
-    size: response.size ?? requestedSize,
-    total: response.total ?? records.length,
-    pages: response.pages ?? (records.length === 0 ? 0 : Math.ceil(records.length / requestedSize)),
-    hasPrevious: response.hasPrevious ?? false,
-    hasNext: response.hasNext ?? false,
-  };
 }
 
-function normalizePromptSummary(prompt: Prompt): Prompt {
-  return {
-    ...prompt,
-    tags: Array.isArray(prompt.tags) ? prompt.tags : [],
-    versionCount: prompt.versionCount ?? 0,
-    variantCount: prompt.variantCount ?? 0,
+async function performSync(): Promise<SyncMetadata> {
+  const [prompts, tags] = await Promise.all([
+    remoteDb.getAllPrompts(true),
+    remoteDb.getAllTags(),
+  ]);
+  const promptChildren = await Promise.all(
+    prompts.map(async (prompt) => {
+      const [versions, variants] = await Promise.all([
+        remoteDb.getVersionsForPrompt(prompt.id),
+        remoteDb.getVariantsForPrompt(prompt.id),
+      ]);
+      return { versions, variants };
+    })
+  );
+  const versions = promptChildren.flatMap((item) => item.versions);
+  const variants = promptChildren.flatMap((item) => item.variants);
+  const now = Date.now();
+  const metadata: SyncMetadata = {
+    key: 'sync',
+    lastSyncedAt: now,
+    lastSyncedDate: getLocalDateKey(now),
   };
+
+  await localCache.replaceCacheSnapshot(
+    {
+      prompts,
+      tags,
+      versions,
+      variants,
+    },
+    metadata
+  );
+  return metadata;
+}
+
+async function refreshPromptSnapshot(promptId: string): Promise<void> {
+  const prompt = await remoteDb.getPromptById(promptId);
+  if (!prompt) {
+    await localCache.deletePromptCascadeFromCache(promptId);
+    return;
+  }
+  const [versions, variants] = await Promise.all([
+    remoteDb.getVersionsForPrompt(promptId),
+    remoteDb.getVariantsForPrompt(promptId),
+  ]);
+  await localCache.upsertPromptSnapshot(prompt, versions, variants);
+}
+
+async function canReadFromCache(): Promise<boolean> {
+  try {
+    return await localCache.hasCompletedSync();
+  } catch {
+    return false;
+  }
+}
+
+async function updateCacheAfterMutation(updateCache: () => Promise<void>): Promise<void> {
+  if (!(await canReadFromCache())) {
+    return;
+  }
+  try {
+    await updateCache();
+  } catch (error) {
+    console.warn('Failed to update local prompt cache after remote mutation:', error);
+  }
 }

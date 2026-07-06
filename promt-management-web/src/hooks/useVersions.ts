@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useMemo } from 'react';
-import { useVersionStore } from '../store';
+import { useSyncStore, useVersionStore } from '../store';
 import * as versionDb from '../db';
 import type { CreateVersionInput, PromptVersion } from '../types';
 
@@ -10,6 +10,7 @@ export function useVersions(promptId: string | undefined) {
   const setVersions = useVersionStore((state) => state.setVersions);
   const addVersion = useVersionStore((state) => state.addVersion);
   const removeVersion = useVersionStore((state) => state.removeVersion);
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const versions = useMemo(
     () => (promptId ? versionsByPromptId[promptId] || EMPTY_VERSIONS : EMPTY_VERSIONS),
@@ -26,7 +27,7 @@ export function useVersions(promptId: string | undefined) {
     if (promptId) {
       loadVersions();
     }
-  }, [promptId, loadVersions]);
+  }, [promptId, loadVersions, syncRevision]);
 
   const createNewVersion = useCallback(
     async (input: CreateVersionInput) => {

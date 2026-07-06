@@ -22,6 +22,7 @@ const zh = {
     confirm: '确认',
     copy: '复制',
     copied: '已复制到剪贴板',
+    sync: '同步',
     compareWithPrevious: '与上一版本对比',
     createVariantForVersion: '创建此版本的模型变体',
     openFullPanel: '打开完整面板',
@@ -102,6 +103,13 @@ const zh = {
   },
   export: {
     success: '导出成功',
+  },
+  sync: {
+    syncing: '同步中',
+    success: '同步完成',
+    failure: '同步失败',
+    never: '尚未同步',
+    lastSyncedAt: '上次同步：{time}',
   },
 } as const;
 

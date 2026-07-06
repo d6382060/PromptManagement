@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Tags, FileText } from 'lucide-react';
 import { TagSelector } from '../tags/TagSelector';
@@ -7,12 +7,8 @@ import { usePromptStore } from '../../store';
 import zh from '../../i18n/zh';
 
 export const Sidebar: React.FC = () => {
-  const { tags, loadTags } = useTags();
+  const { tags } = useTags();
   const { filterTagIds, toggleFilterTag } = usePromptStore();
-
-  useEffect(() => {
-    loadTags();
-  }, [loadTags]);
 
   return (
     <aside className="w-60 border-r border-gray-200 bg-gray-50 flex flex-col flex-shrink-0 overflow-y-auto">

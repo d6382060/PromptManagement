@@ -1,10 +1,11 @@
 import { useEffect, useCallback } from 'react';
-import { useTagStore } from '../store';
+import { useSyncStore, useTagStore } from '../store';
 import * as tagDb from '../db';
 import type { CreateTagInput, UpdateTagInput, TagWithCount } from '../types';
 
 export function useTags() {
   const { tags, selectedIds, setTags, addTag, updateTag, removeTag } = useTagStore();
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const loadTags = useCallback(async () => {
     const list = await tagDb.getAllTags();
@@ -13,7 +14,7 @@ export function useTags() {
 
   useEffect(() => {
     loadTags();
-  }, [loadTags]);
+  }, [loadTags, syncRevision]);
 
   const createNewTag = useCallback(
     async (input: CreateTagInput) => {

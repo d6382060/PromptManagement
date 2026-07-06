@@ -4,6 +4,7 @@ import { ArrowLeft, GitCompare, GitBranch, Clock, Copy, Check, Eye, Code2 } from
 import { MarkdownRenderer } from '../common/MarkdownRenderer';
 import { VariantList } from '../variants/VariantList';
 import { LoadingSpinner } from '../common/LoadingSpinner';
+import { useSyncStore } from '../../store';
 import * as versionDb from '../../db';
 import { formatDate } from '../../utils';
 import zh from '../../i18n/zh';
@@ -13,6 +14,7 @@ import toast from 'react-hot-toast';
 export const VersionDetail: React.FC = () => {
   const { promptId, versionId } = useParams<{ promptId: string; versionId: string }>();
   const navigate = useNavigate();
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const [version, setVersion] = useState<PromptVersion | null>(null);
   const [hasPrevious, setHasPrevious] = useState(false);
@@ -52,7 +54,7 @@ export const VersionDetail: React.FC = () => {
 
   useEffect(() => {
     loadVersion();
-  }, [loadVersion]);
+  }, [loadVersion, syncRevision]);
 
   if (loading || !version) return <LoadingSpinner />;
 

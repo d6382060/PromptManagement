@@ -15,7 +15,7 @@ export const PromptForm: React.FC = () => {
   const isEdit = !!promptId;
 
   const { createPromptWithVersion, editPrompt } = usePrompts();
-  const { tags, loadTags } = useTags();
+  const { tags } = useTags();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -23,10 +23,6 @@ export const PromptForm: React.FC = () => {
   const [changeLog, setChangeLog] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    loadTags();
-  }, [loadTags]);
 
   // Load existing prompt data for edit mode
   useEffect(() => {

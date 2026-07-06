@@ -5,7 +5,7 @@ import { TagBadge } from '../tags/TagBadge';
 import { VersionTimeline } from '../versions/VersionTimeline';
 import { VariantList } from '../variants/VariantList';
 import { LoadingSpinner } from '../common/LoadingSpinner';
-import { useUIStore } from '../../store';
+import { useSyncStore, useUIStore } from '../../store';
 import * as promptDb from '../../db';
 import * as versionDb from '../../db';
 import { buildExportData, exportAsMarkdown, exportAsJson, downloadFile } from '../../utils';
@@ -17,6 +17,7 @@ export const PromptDetail: React.FC = () => {
   const { promptId } = useParams<{ promptId: string }>();
   const navigate = useNavigate();
   const showConfirm = useUIStore((state) => state.showConfirm);
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -58,7 +59,7 @@ export const PromptDetail: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [promptId, navigate]);
+  }, [promptId, navigate, syncRevision]);
 
   const handleDelete = () => {
     showConfirm({

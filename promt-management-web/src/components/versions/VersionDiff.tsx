@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { LoadingSpinner } from '../common/LoadingSpinner';
+import { useSyncStore } from '../../store';
 import * as versionDb from '../../db';
 import { computeDiff } from '../../utils';
 import type { DiffLine } from '../../utils';
@@ -13,6 +14,7 @@ type DiffLineWithIndex = DiffLine & { key: number };
 export const VersionDiff: React.FC = () => {
   const { promptId, versionId } = useParams<{ promptId: string; versionId: string }>();
   const navigate = useNavigate();
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const [currentVersion, setCurrentVersion] = useState<PromptVersion | null>(null);
   const [previousVersion, setPreviousVersion] = useState<PromptVersion | null>(null);
@@ -45,7 +47,7 @@ export const VersionDiff: React.FC = () => {
 
   useEffect(() => {
     loadDiff();
-  }, [loadDiff]);
+  }, [loadDiff, syncRevision]);
 
   if (loading) return <LoadingSpinner />;
 

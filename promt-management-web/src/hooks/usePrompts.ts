@@ -1,5 +1,5 @@
 import { useEffect, useCallback } from 'react';
-import { usePromptStore } from '../store';
+import { usePromptStore, useSyncStore } from '../store';
 import * as promptDb from '../db';
 import type { CreatePromptInput, UpdatePromptInput } from '../types';
 
@@ -17,9 +17,13 @@ export function usePrompts() {
   const setPage = usePromptStore((state) => state.setPage);
   const setPageSize = usePromptStore((state) => state.setPageSize);
   const setLoading = usePromptStore((state) => state.setLoading);
+  const syncRevision = useSyncStore((state) => state.revision);
 
   const loadPrompts = useCallback(async () => {
-    setLoading(true);
+    const hasCache = await promptDb.hasCompletedSync().catch(() => false);
+    if (!hasCache) {
+      setLoading(true);
+    }
     try {
       const result = await promptDb.getPromptPage({
         includeArchived: false,
@@ -36,7 +40,7 @@ export function usePrompts() {
 
   useEffect(() => {
     loadPrompts();
-  }, [loadPrompts]);
+  }, [loadPrompts, syncRevision]);
 
   const createPromptWithVersion = useCallback(
     async (input: CreatePromptInput): Promise<string> => {

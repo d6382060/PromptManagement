@@ -1,11 +1,18 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { useLocalSync } from '../../hooks';
 import { Toaster } from 'react-hot-toast';
 
 export const MainLayout: React.FC = () => {
+  const { syncIfNeeded } = useLocalSync();
+
+  useEffect(() => {
+    syncIfNeeded().catch(() => undefined);
+  }, [syncIfNeeded]);
+
   return (
     <div className="h-screen flex flex-col bg-white">
       <Header />
